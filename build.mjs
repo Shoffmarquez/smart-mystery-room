@@ -11,7 +11,7 @@ const local = join(homedir(), '.blood', 'bin', 'blood.exe'), blood = existsSync(
 for (const d of ['out', 'dist']) mkdirSync(d, { recursive: true });
 execFileSync(blood, ['build', 'smart_room.root', '--emit', 'cdylib', '--target', 'wasm32-unknown-unknown', '-o', 'out/room.wasm'], { env, stdio: 'inherit' });
 const read = f => readFileSync(join('web', f), 'utf8');
-const js = ['log.js', 'room.js', 'pictures.js', 'shaders.js', 'render.js', 'sound.js', 'board.js', 'vr.js', 'main.js'].map(read).join('\n');
+const js = ['log.js', 'room.js', 'pictures.js', 'shaders.js', 'hands.js', 'render.js', 'sound.js', 'board.js', 'vr.js', 'main.js'].map(read).join('\n');
 const page = read('index.html').replace('/*CSS*/', () => read('style.css')).replace('/*WASM*/', () => readFileSync('out/room.wasm').toString('base64')).replace('/*JS*/', () => js);
 writeFileSync('dist/index.html', page);
 console.log(`dist/index.html ${(page.length / 1024).toFixed(0)} KB`);

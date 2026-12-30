@@ -59,21 +59,36 @@ function makeVR({ view, room, game }) {
   const card = (p, r, u, w, h, col, k, v1) => { const e = (a, b) => [p[0] + r[0] * a + u[0] * b, p[1] + r[1] * a + u[1] * b, p[2] + r[2] * a + u[2] * b]; quad(e(-w, -h), e(w, -h), e(w, h), e(-w, h), col, k, 1, v1); };
   const BRASS = [.93, .72, .4], WHITE = [1, 1, 1], UP = [0, 1, 0];
   const setLabel = t => { if (t === label) return; label = t; const c = tip.getContext('2d'); c.fillStyle = '#0d2425'; c.fillRect(0, 0, 512, 96); c.fillStyle = '#f3ecdc'; c.font = '600 42px Figtree,"Segoe UI",sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, 256, 50, 480); view.setSheet('tip', tip); };
-  const wand = (ray, m) => { const x = [m[0], m[1], m[2]], y = [m[4], m[5], m[6]], z = [m[8], m[9], m[10]], o = [m[12], m[13], m[14]], at = (a, b, c) => [0, 1, 2].map(i => o[i] + x[i] * a + y[i] * b + z[i] * c), eye = [head.x, head.y, head.z]; for (const [n, r, u, w, h, d] of [[x, z, y, .055, .009, .011], [y, x, z, .011, .055, .009], [z, x, y, .011, .009, .055]]) for (const s of [-1, 1]) { const mid = [0, 1, 2].map(i => o[i] + z[i] * .055 + n[i] * s * d); if (dot(sub(eye, mid), n) * s > 0) { const l = .1 + .16 * Math.max(0, n[1] * s); card(mid, r, u, w, h, [l, l * 1.02, l * 1.05, 1], 0); } } };
-  const build = rays => {
+  // ── Hands ──
+  // Real fingers when the headset tracks them. With controllers: relaxed, pointing at something useful, pressing with the trigger, or a fist with the grip.
+  const held = {}, fingers = new Float32Array(400), blend = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+  const handOf = (frame, src, ray, dt) => {
+    const left = src.handedness === 'left', G = rigMatrix();
+    if (src.hand) {
+      let ok = false; const names = [...src.hand.values()];
+      if (frame.fillPoses) { try { ok = frame.fillPoses(names, space, fingers); } catch { ok = false; } } if (!ok) return null;
+      const J = names.map((_, i) => HANDS.mulM(G, fingers.subarray(i * 16, i * 16 + 16))); return { bones: HANDS.bones(J, left), tip: [J[9][12], J[9][13], J[9][14]] };
+    }
+    if (!src.gamepad || src.targetRayMode !== 'tracked-pointer' || !ray) return null;
+    const g = src.gripSpace && frame.getPose(src.gripSpace, space), m = g ? HANDS.mulM(G, g.transform.matrix) : ray.m, side = left ? -1 : 1, back = g ? [m[0] * side, m[1] * side, m[2] * side] : [ray.m[4], ray.m[5], ray.m[6]];
+    const W = HANDS.frame(ray.d, [0, 1, 2].map(i => back[i] * .75 + ray.m[4 + i] * .65), [0, 0, 0]), k = [-.004 * side, .026, .078], b = src.gamepad.buttons, H = HANDS.POSES;
+    for (let i = 0; i < 3; i++) W[12 + i] = m[12 + i] + W[i] * k[0] + W[4 + i] * k[1] + W[8 + i] * k[2];
+    const busy = ['board', 'spot'].includes(ray.hit.kind) || ray.hit.kind === 'floor' && ray.hit.ok, want = blend(blend(busy ? H.point : H.open, H.press, b[0]?.value || 0), H.fist, b[1]?.value || 0);
+    const q = held[src.handedness] = held[src.handedness] ? blend(held[src.handedness], want, 1 - Math.exp(-16 * dt)) : want, J = HANDS.pose(q, W, left); return { bones: HANDS.bones(J, left), tip: [J[9][12], J[9][13], J[9][14]] };
+  };
+  const build = (rays, dark) => {
     V = []; const eye = [head.x, head.y, head.z], face = p => { const f = unit(sub(eye, p)), r = unit(cross(UP, f)); return [r, cross(f, r)]; };
     let hover = null; for (const r of rays) if (r.hit.kind === 'spot') hover = r.hit.spot;
     if (!slab && !game.ended()) for (let s = 0; s < 14; s++) { const p = room.spotAt(s); if (!p) continue; const far = Math.hypot(...sub(p, eye)); if (far < .35) continue; const [r, u] = face(p), now = s === room.stage, size = far * (hover === s ? .021 : now ? .018 : .012) * (now ? 1 + .12 * Math.sin(clock * 3.5) : 1); card(p, r, u, size, size, [...(now ? BRASS : WHITE), game.seen(s) ? .5 : .95], s < 6 ? 3 : 4); if (hover === s) { setLabel(room.title(s)); const h = far * .022; card(along(p, u, -size - h * 1.6), r, u, h * 5.33, h, [1, 1, 1, 1], 2); } }
     if (slab && board.height) { const h = WIDE * board.height / board.W / 2, p = [slab.x, slab.y, slab.z]; card(p, slab.right, UP, WIDE / 2 + .008, h + .008, [.03, .07, .07, 1], 0); card(p, slab.right, UP, WIDE / 2, h, [1, 1, 1, 1], 1, board.height / board.H);
       for (const r of rays) if (r.hit.kind === 'board' && r.hit.key) { const b = r.hit.key, s = WIDE / board.W, q = along(along(p, slab.right, (b.x + b.w / 2 - board.W / 2) * s), UP, (board.height / 2 - b.y - b.h / 2) * s); card(q, slab.right, UP, b.w * s / 2, b.h * s / 2, [1, 1, 1, .2], 0); } }
     for (const r of rays) {
-      const { hit: h } = r, end = along(r.o, r.d, Math.min(h.t, 6)), w = unit(cross(r.d, sub(eye, r.o))).map(v => v * .0016), on = h.kind === 'spot' || h.kind === 'board' || h.kind === 'floor' && h.ok, a = [1, .92, .78, on ? .75 : .3], b = [1, .92, .78, on ? .35 : 0], s = along(r.o, r.d, .06);
+      const { hit: h } = r, end = along(r.o, r.d, Math.min(h.t, 6)), w = unit(cross(r.d, sub(eye, r.o))).map(v => v * .0016), on = h.kind === 'spot' || h.kind === 'board' || h.kind === 'floor' && h.ok, a = [1, .92, .78, on ? .75 : .3], b = [1, .92, .78, on ? .35 : 0], s = r.tip ? along(r.tip, r.d, .012) : along(r.o, r.d, .06);
       if (r.src.targetRayMode !== 'gaze') { const k = [sub(s, w), s.map((v, i) => v + w[i]), end.map((v, i) => v + w[i]), sub(end, w)]; for (const [i, c] of [[0, a], [1, a], [2, b], [0, a], [2, b], [3, b]]) vert(k[i], 0, 0, c, 0); }
       if (h.kind === 'board') card(end, slab.right, UP, .007, .007, [1, 1, 1, 1], 4);
       if (h.kind === 'floor') card([h.p[0], .012, h.p[2]], [1, 0, 0], [0, 0, -1], .2, .2, h.ok ? [...BRASS, .95] : [.7, .25, .2, .6], 3);
-      if (r.src.gamepad && r.src.targetRayMode === 'tracked-pointer' && !r.src.hand) wand(r, r.m);
     }
-    if (fade) { const a = fade.t < .14 ? fade.t / .14 : Math.max(0, 1 - (fade.t - .14) / .2); quad([-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0], [0, 0, 0, a], 5); }
+    if (fade) { const a = dark; quad([-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0], [0, 0, 0, a], 5); }
     return new Float32Array(V);
   };
 
@@ -98,9 +113,11 @@ function makeVR({ view, room, game }) {
     if (b.roll && board.canScroll && slab && board.scroll(b.roll * dt * 1100)) dirty = true;
     if (dirty) { dirty = false; board.draw(from); if (from) view.setSheet('board', board.el); }
     const rays = []; for (const src of session.inputSources) { const r = rayOf(frame, src); if (!r) continue; r.src = src; r.hit = aim(r); const k = src.handedness, touch = r.hit.key || (r.hit.kind === 'spot' ? r.hit.spot : null); const id = touch && touch.x !== undefined ? `${touch.x},${touch.y}` : touch; if (id !== hot[k]) { hot[k] = id; if (id !== null) try { src.gamepad?.hapticActuators?.[0]?.pulse?.(.25, 12); } catch {} } rays.push(r); }
+    const hands = []; for (const src of session.inputSources) { const ray = rays.find(r => r.src === src), h = handOf(frame, src, ray, dt); if (h) { hands.push(h.bones); if (ray) ray.tip = h.tip; } }
+    const dark = fade ? fade.t < .14 ? fade.t / .14 : Math.max(0, 1 - (fade.t - .14) / .2) : 0;
     const back = rigInverse(), G = rigMatrix(), eyes = [];
     for (const v of pose.views) { const a = layer.getViewport(v); if (!a || !a.width) continue; const e = view.mul(G, v.transform.matrix); eyes.push({ vp: view.mul(v.projectionMatrix, view.mul(v.transform.inverse.matrix, back)), eye: [e[12], e[13], e[14]], tall: a.height * v.projectionMatrix[5], x: a.x, y: a.y, w: a.width, h: a.height }); if (step) v.requestViewportScale?.([1, .85, .72, .72, .58][step]); }
-    view.drawEyes(layer.framebuffer, eyes, parts, clock, build(rays), step > 2);
+    view.drawEyes(layer.framebuffer, eyes, parts, clock, build(rays, dark), step > 2, hands, 1 - dark, HANDS.TONES[game.tone()]);
     if (!drawn++) log('first picture drawn', { eyes: eyes.length, size: eyes[0] && `${eyes[0].w}x${eyes[0].h}`, height: +p.y.toFixed(2), graphicsError: view.gl.getError() });
     game.tick(time);
     // A line every ten seconds, and one for each long freeze.
@@ -115,7 +132,7 @@ function makeVR({ view, room, game }) {
     // Everything slow happens here, before the button is offered. Once a session opens, the headset waits for our first picture.
     async prepare() { view.readyVR(); await view.gl.makeXRCompatible(); },
     async enter() {
-      log('asking the browser for VR'); const asked = navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor'] }).catch(e => { if (e?.name !== 'NotSupportedError') throw e; log('refused, trying the plainest kind of VR', e); return navigator.xr.requestSession('immersive-vr'); });
+      log('asking the browser for VR'); const asked = navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'hand-tracking'] }).catch(e => { if (e?.name !== 'NotSupportedError') throw e; log('refused, trying the plainest kind of VR', e); return navigator.xr.requestSession('immersive-vr'); });
       // Some pages never get an answer, so stop waiting rather than look frozen. A late session is closed again.
       let late = false; const s = await Promise.race([asked, new Promise((_, no) => setTimeout(() => { late = true; no(Object.assign(new Error('the browser gave no answer'), { name: 'NoAnswer' })); }, 20000))]).catch(e => { if (late) asked.then(x => x.end()).catch(() => {}); throw e; });
       log('VR session opened', { visible: s.visibilityState, rate: s.frameRate, mode: s.environmentBlendMode });

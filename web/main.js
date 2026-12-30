@@ -113,12 +113,14 @@ async function start(saved) {
     for (const c of list) body.append(el('h3', { textContent: room.title(c) }), ...clue(c));
   };
 
+  let tone = 1; try { tone = (localStorage.getItem('smart-room-hands') ?? 1) % HANDS.TONES.length || 0; } catch {}
   const vrHelp = () => {
     heading('In the headset'); const leave = el('button', { type: 'button', className: 'quiet', textContent: 'Leave VR' }), tunes = el('button', { type: 'button', className: 'quiet', textContent: music.textContent }), on = el('button', { type: 'button', textContent: 'Look around' });
+    const skin = el('button', { type: 'button', className: 'quiet', textContent: 'Skin tone' }); skin.onclick = () => { tone = (tone + 1) % HANDS.TONES.length; try { localStorage.setItem('smart-room-hands', tone); } catch {} };
     leave.onclick = () => vr.leave(); on.onclick = closePanel; tunes.onclick = () => { music.click(); tunes.textContent = music.textContent; };
     if (room.stage === 0 && !seen.size) body.append(el('p', { textContent: 'New Year\u2019s Eve, 4:40 pm. The party is upstairs, the smart lock has shut the door, and your gift to the team isn\u2019t finished.' }));
     if ($('goal').textContent) body.append(el('p', { className: 'next', textContent: $('goal').textContent }));
-    body.append(...['Point at a ring or dot and pull the trigger to look closer. The pulsing ring is your next puzzle.', 'Point at the floor and pull the trigger to go there. The left stick walks. The right stick turns.', 'A or X opens your notebook. B or Y shows this again.', 'With bare hands, point and pinch.'].map(t => el('p', { textContent: t })), el('div', { className: 'row' }, on, tunes, leave));
+    body.append(...['Point at a ring or dot and pull the trigger to look closer. The pulsing ring is your next puzzle.', 'Point at the floor and pull the trigger to go there. The left stick walks. The right stick turns.', 'A or X opens your notebook. B or Y shows this again.', 'Or put the controllers down: your own hands work too. Point and pinch.'].map(t => el('p', { textContent: t })), el('div', { className: 'row' }, on, tunes, skin, leave));
   };
 
   const door = () => {
@@ -226,7 +228,7 @@ async function start(saved) {
     vr = makeVR({ view, room, game: {
       open: s => { if (ended) return; if (s < 0 || room.focus(s)) openPanel(s); }, close: closePanel, ended: () => ended, panel: () => panel, seen: s => seen.has(s) || s < room.stage && s < 5,
       source: () => !$('end').hidden ? $('end') : $('panel').hidden ? null : $('panel'),
-      failed: vrFailed, tick: now => { ticking(now); paintNext(); }, left: () => { while (waiting.length) paintNext(); before = performance.now(); slow = 0; if (panel !== null && panel >= 0) room.focus(panel); vrButtons.forEach(b => { b.disabled = false; }); },
+      tone: () => tone, failed: vrFailed, tick: now => { ticking(now); paintNext(); }, left: () => { while (waiting.length) paintNext(); before = performance.now(); slow = 0; if (panel !== null && panel >= 0) room.focus(panel); vrButtons.forEach(b => { b.disabled = false; }); },
     } });
     try { await vr.prepare(); log('ready for VR'); } catch (e) { vrFailed(e); return; }
     vrButtons.forEach(b => { b.hidden = false; b.onclick = goVR; });

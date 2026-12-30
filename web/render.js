@@ -118,11 +118,13 @@ function makeRenderer(canvas, mesh, partCount) {
   let H3 = null;
   const readyVR = () => {
     if (H3) return H3;
-    const q = { fast: program(G_VERT, G_FRAG('FAST')), first: program(G_VERT, G_FIRST), ui: program(G_UI_V, G_UI_F) }; Object.values(q).forEach(ready);
+    const q = { fast: program(G_VERT, G_FRAG('FAST')), first: program(G_VERT, G_FIRST), ui: program(G_UI_V, G_UI_F), hand: program(G_HAND_V, G_HAND_F) }; Object.values(q).forEach(ready);
     const vao = gl.createVertexArray(), buf = gl.createBuffer(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     [[3, 0], [2, 3], [4, 5], [1, 9]].forEach(([n, at], i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 40, at * 4); }); gl.bindVertexArray(room);
+    const skin = HANDS.model(), hands = gl.createVertexArray(); gl.bindVertexArray(hands); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, skin.V, gl.STATIC_DRAW); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, skin.I, gl.STATIC_DRAW);
+    [[3, 0], [3, 3], [4, 6], [4, 10], [3, 14], [2, 17]].forEach(([n, at], i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 76, at * 4); }); gl.bindVertexArray(room);
     const sheet = (w, h) => { const levels = Math.floor(Math.log2(Math.max(w, h))) + 1, t = flat(w, h, gl.RGBA8, levels, gl.LINEAR_MIPMAP_LINEAR); sharp(gl.TEXTURE_2D); return t; };
-    return H3 = { ...q, vao, buf, board: sheet(1024, 1200), tip: sheet(512, 96) };
+    return H3 = { ...q, vao, buf, hands, corners: skin.I.length, board: sheet(1024, 1200), tip: sheet(512, 96) };
   };
   gl.enable(gl.DEPTH_TEST);
   return {
@@ -132,7 +134,7 @@ function makeRenderer(canvas, mesh, partCount) {
     // Copies a drawn canvas to the headset's panel or label.
     setSheet(name, el) { const q = readyVR(); bind(15, gl.TEXTURE_2D, q[name]); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, el); gl.generateMipmap(gl.TEXTURE_2D); },
     // Draws the room once per eye, straight to the headset. views: { vp, eye, tall, x, y, w, h }.
-    drawEyes(fb, views, parts, time, ui, lite) {
+    drawEyes(fb, views, parts, time, ui, lite, hands, light, tone) {
       const q = readyVR(); gl.bindVertexArray(room); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true);
       refresh(parts, 1, 1, true); bind(12, gl.TEXTURE_2D, null); bind(13, gl.TEXTURE_2D, null); bind(14, gl.TEXTURE_2D, q.tip); bind(15, gl.TEXTURE_2D, q.board);
       gl.bindBuffer(gl.ARRAY_BUFFER, q.buf); gl.bufferData(gl.ARRAY_BUFFER, ui, gl.DYNAMIC_DRAW);
@@ -145,7 +147,10 @@ function makeRenderer(canvas, mesh, partCount) {
         gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); paint(u, parts, i => i === WATER); paint(u, parts, i => i === GLASS);
         const d = use(P.dust); gl.uniformMatrix4fv(d.vp, false, v.vp); gl.uniformMatrix4fv(d.sunM, false, mats.sunM); gl.uniform1f(d.tick, time); gl.uniform1f(d.tall, v.tall); gl.bindVertexArray(none); gl.drawArrays(gl.POINTS, 0, 500);
         gl.disable(gl.DEPTH_TEST); const k = use(q.ui); gl.uniformMatrix4fv(k.vp, false, v.vp); gl.bindVertexArray(q.vao); gl.drawArrays(gl.TRIANGLES, 0, ui.length / 10);
-        gl.bindVertexArray(room); gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.depthMask(true); gl.depthFunc(gl.LESS);
+        gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.depthMask(true); gl.depthFunc(gl.LESS);
+        // Hands come last, so they stay in front of the panel, but behind anything in the room that hides them.
+        if (hands.length) { const h = use(q.hand); lights(h, parts); gl.uniform1f(h.lite, lite ? 1 : 0); gl.uniformMatrix4fv(h.vp, false, v.vp); gl.uniform3fv(h.eye, v.eye); gl.uniform3fv(h.tone, tone); gl.uniform1f(h.fade, light); gl.bindVertexArray(q.hands); for (const b of hands) { gl.uniformMatrix4fv(h['bone[0]'], false, b); gl.drawElements(gl.TRIANGLES, q.corners, gl.UNSIGNED_SHORT, 0); } }
+        gl.bindVertexArray(room);
       }
     },
     gl,
