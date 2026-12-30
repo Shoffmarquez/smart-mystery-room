@@ -155,7 +155,21 @@ async function openRoom(bytes) {
 const HAND = '"Patrick Hand","Segoe Print","Bradley Hand",cursive', SANS = '"Nunito","Segoe UI",system-ui,sans-serif', SHOW = '"Fredoka","Trebuchet MS",sans-serif';
 // Sharper pictures and surfaces where there is memory for them: a computer, then a headset, then a phone.
 const HEADSET = /OculusBrowser|Quest/.test(navigator.userAgent), PHONE = !HEADSET && matchMedia('(pointer:coarse)').matches;
-const PICTURE_SIZE = PHONE ? 1024 : HEADSET ? 1536 : 2048, SURFACE_SIZE = HEADSET || PHONE ? 1024 : 1536;
+// Phones close a page that uses too much memory, without warning. So a phone starts light, and if its last visit
+// ended in a crash it starts lighter still (1), and after that it asks before trying again (2).
+const phone = (() => {
+  const KEY = 'smart-room-phone', put = v => { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch {} };
+  let was = {}; try { was = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
+  const level = PHONE ? Math.min(2, (was.level | 0) + (was.open ? 1 : 0)) : 0, mark = open => put({ level: next, open }); let next = level;
+  if (PHONE) {
+    // A page that closes normally says so. A page that crashes can't, and leaves the mark behind.
+    if (level < 2) { mark(document.visibilityState === 'visible'); document.addEventListener('visibilitychange', () => mark(document.visibilityState === 'visible')); addEventListener('pagehide', () => mark(false)); }
+    log('phone picture', { level, lastVisitCrashed: !!was.open });
+  }
+  return { level, again() { put({ level: 1, open: false }); location.reload(); }, lighter() { next = Math.min(2, level + 1); mark(false); location.reload(); } };
+})();
+const PICTURE_SIZE = PHONE ? (phone.level ? 512 : 768) : HEADSET ? 1536 : 2048, SURFACE_SIZE = PHONE ? (phone.level ? 256 : 512) : HEADSET ? 1024 : 1536;
+let sketch = null; // Phones reuse one canvas for every picture, because they are slow to give the memory back.
 
 function wrapText(c, text, x, y, width, line) {
   for (const para of text.split('\n')) {
@@ -172,7 +186,7 @@ function wrapText(c, text, x, y, width, line) {
 // w and h are the picture's own units, stretched to a square layer and unstretched again on the wall.
 function drawPicture(layer, room) {
   const sizes = [[1960, 1140], [1560, 980], [1420, 840], [660, 860], [780, 860], [580, 860], [1720, 1120], [560, 420], [1000, 200], [1000, 1000], [1040, 680], [440, 600], [980, 290], [200, 300], [2980, 2180]];
-  const [w, h] = sizes[layer], el = document.createElement('canvas');
+  const [w, h] = sizes[layer], el = PHONE ? sketch ||= document.createElement('canvas') : document.createElement('canvas');
   el.width = el.height = PICTURE_SIZE;
   const c = el.getContext('2d');
   c.scale(PICTURE_SIZE / w, PICTURE_SIZE / h);
@@ -620,11 +634,11 @@ function makeRenderer(canvas, mesh, partCount) {
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance', xrCompatible: !!navigator.xr });
   if (!gl) return null;
   if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) return null;
-  const HDR = gl.RGBA16F, WINDOW = 22, GLASS = 25, WATER = 26, LIT = [10, 22, 23], SH = 2048, FACE = 256, TILE = 12, GRID = [8, 7, 3];
+  const HDR = gl.RGBA16F, WINDOW = 22, GLASS = 25, WATER = 26, LIT = [10, 22, 23], SH = PHONE ? 1024 : 2048, FACE = 256, TILE = 12, GRID = [8, 7, 3];
   const program = (v, f, wire = {}) => {
     const p = gl.createProgram();
     for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const k = gl.createShader(t); gl.shaderSource(k, s); gl.compileShader(k); gl.attachShader(p, k); }
-    gl.linkProgram(p); return { p, wire };
+    gl.linkProgram(p); const q = { p, wire }; if (PHONE) ready(q); return q; // Phones do these one at a time, to keep the peak down.
   };
   // Checking results only after every program has started lets browsers compile them side by side.
   const ready = q => {
@@ -676,12 +690,12 @@ function makeRenderer(canvas, mesh, partCount) {
   const ball = () => texture(11, gl.TEXTURE_CUBE_MAP, gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR, gl.CLAMP_TO_EDGE, () => gl.texStorage2D(gl.TEXTURE_CUBE_MAP, 8, HDR, FACE, FACE)), seen = ball(), env = ball(), cubeF = gl.createFramebuffer(), cubeZ = zbuffer(FACE, FACE);
   let front = 0; const showVolumes = () => volumes[front].forEach((t, i) => bind(8 + i, gl.TEXTURE_3D, t)); showVolumes();
 
-  let W = 0, H = 0, T = null, quality = matchMedia('(pointer:coarse)').matches ? 1 : 2, built = -1;
+  let W = 0, H = 0, T = null, quality = phone.level ? 0 : matchMedia('(pointer:coarse)').matches ? 1 : 2, built = -1;
   const resize = (w, h) => {
     if (w === W && h === H && built === quality) return;
     if (T) { T.textures.forEach(t => gl.deleteTexture(t)); T.buffers.forEach(b => gl.deleteRenderbuffer(b)); T.frames.forEach(f => gl.deleteFramebuffer(f)); }
     W = w; H = h; built = quality; const hw = Math.max(2, w >> 1), hh = Math.max(2, h >> 1), mw = quality > 1 ? hw : Math.max(2, w >> 2), mh = quality > 1 ? hh : Math.max(2, h >> 2);
-    const samples = Math.min(quality > 1 ? 4 : 2, Math.max(0, ...(gl.getInternalformatParameter(gl.RENDERBUFFER, HDR, gl.SAMPLES) || [0])));
+    const samples = Math.min(phone.level ? 0 : quality > 1 ? 4 : 2, Math.max(0, ...(gl.getInternalformatParameter(gl.RENDERBUFFER, HDR, gl.SAMPLES) || [0])));
     const color = zbuffer(w, h, samples, HDR), z = zbuffer(w, h, samples), scene = flat(w, h, HDR), mirror = flat(mw, mh, HDR, 6, gl.LINEAR_MIPMAP_LINEAR), mz = zbuffer(mw, mh), half = flat(hw, hh, gl.DEPTH_COMPONENT24, 1, gl.NEAREST, gl.NEAREST), air = flat(hw, hh, gl.RGBA8), air2 = flat(hw, hh, gl.RGBA8);
     const big = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, big); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, color); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, z);
     const bloom = []; for (let i = 0, a = hw, b = hh; i < 6 && a > 8 && b > 8; i++, a >>= 1, b >>= 1) { const t = flat(a, b, HDR); bloom.push({ t, w: a, h: b, f: target([t]) }); }
@@ -1144,6 +1158,8 @@ const NONE = 99, LETTERS = 'SMART', SAVE = 'smart-room-1', CLUES = [6, 13, 7, 8,
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 
 async function start(saved) {
+  if (phone.level > 1) { $('intro-text').textContent = 'This phone closed the game twice, most likely because it ran out of memory. Close other tabs and apps, then try again. It also runs on a computer or a Meta Quest.'; $('enter').textContent = 'Try again'; $('enter').disabled = false; $('enter').onclick = () => phone.again(); const more = $('intro-text').nextElementSibling; if (more?.tagName === 'P') more.hidden = true;
+    const text = $('log-text'); $('log-save').hidden = $('log-clear').hidden = true; $('intro-log').onclick = () => { text.value = log.text(); $('log').showModal(); }; $('log-close').onclick = () => $('log').close(); $('log-copy').onclick = () => navigator.clipboard.writeText(text.value).then(() => { $('log-said').textContent = 'Copied.'; }, () => { text.focus(); text.select(); $('log-said').textContent = 'The text is selected, so you can copy it yourself.'; }); return; }
   let room, view;
   try {
     room = await openRoom(Uint8Array.from(atob(window.ROOM_WASM), c => c.charCodeAt(0)));
@@ -1387,8 +1403,8 @@ async function start(saved) {
   // ── Frames ──
   const pics = Array.from({ length: 15 }, (_, i) => i); paint(pics); refresh();
   await view.prepare(room.frame(0, 0, 0, innerWidth / innerHeight, 1, 1).parts); document.body.classList.add('lit');
-  canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); save(); setTimeout(() => location.reload(), 300); });
-  let before = performance.now(), lastTick = 0, scale = Math.min(devicePixelRatio || 1, 2), slow = 0;
+  canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); save(); setTimeout(() => PHONE ? phone.lighter() : location.reload(), 300); });
+  let before = performance.now(), lastTick = 0, scale = Math.min(devicePixelRatio || 1, PHONE ? (phone.level ? 1 : 1.5) : 2), slow = 0;
   const ticking = now => { if (room.stage > 3 && playing && !ended && now - lastTick > 1000) { lastTick = now; sound.play('tick'); } };
   const frame = now => {
     if (vr?.on) { before = now; requestAnimationFrame(frame); return; }

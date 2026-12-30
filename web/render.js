@@ -4,11 +4,11 @@ function makeRenderer(canvas, mesh, partCount) {
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance', xrCompatible: !!navigator.xr });
   if (!gl) return null;
   if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) return null;
-  const HDR = gl.RGBA16F, WINDOW = 22, GLASS = 25, WATER = 26, LIT = [10, 22, 23], SH = 2048, FACE = 256, TILE = 12, GRID = [8, 7, 3];
+  const HDR = gl.RGBA16F, WINDOW = 22, GLASS = 25, WATER = 26, LIT = [10, 22, 23], SH = PHONE ? 1024 : 2048, FACE = 256, TILE = 12, GRID = [8, 7, 3];
   const program = (v, f, wire = {}) => {
     const p = gl.createProgram();
     for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const k = gl.createShader(t); gl.shaderSource(k, s); gl.compileShader(k); gl.attachShader(p, k); }
-    gl.linkProgram(p); return { p, wire };
+    gl.linkProgram(p); const q = { p, wire }; if (PHONE) ready(q); return q; // Phones do these one at a time, to keep the peak down.
   };
   // Checking results only after every program has started lets browsers compile them side by side.
   const ready = q => {
@@ -60,12 +60,12 @@ function makeRenderer(canvas, mesh, partCount) {
   const ball = () => texture(11, gl.TEXTURE_CUBE_MAP, gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR, gl.CLAMP_TO_EDGE, () => gl.texStorage2D(gl.TEXTURE_CUBE_MAP, 8, HDR, FACE, FACE)), seen = ball(), env = ball(), cubeF = gl.createFramebuffer(), cubeZ = zbuffer(FACE, FACE);
   let front = 0; const showVolumes = () => volumes[front].forEach((t, i) => bind(8 + i, gl.TEXTURE_3D, t)); showVolumes();
 
-  let W = 0, H = 0, T = null, quality = matchMedia('(pointer:coarse)').matches ? 1 : 2, built = -1;
+  let W = 0, H = 0, T = null, quality = phone.level ? 0 : matchMedia('(pointer:coarse)').matches ? 1 : 2, built = -1;
   const resize = (w, h) => {
     if (w === W && h === H && built === quality) return;
     if (T) { T.textures.forEach(t => gl.deleteTexture(t)); T.buffers.forEach(b => gl.deleteRenderbuffer(b)); T.frames.forEach(f => gl.deleteFramebuffer(f)); }
     W = w; H = h; built = quality; const hw = Math.max(2, w >> 1), hh = Math.max(2, h >> 1), mw = quality > 1 ? hw : Math.max(2, w >> 2), mh = quality > 1 ? hh : Math.max(2, h >> 2);
-    const samples = Math.min(quality > 1 ? 4 : 2, Math.max(0, ...(gl.getInternalformatParameter(gl.RENDERBUFFER, HDR, gl.SAMPLES) || [0])));
+    const samples = Math.min(phone.level ? 0 : quality > 1 ? 4 : 2, Math.max(0, ...(gl.getInternalformatParameter(gl.RENDERBUFFER, HDR, gl.SAMPLES) || [0])));
     const color = zbuffer(w, h, samples, HDR), z = zbuffer(w, h, samples), scene = flat(w, h, HDR), mirror = flat(mw, mh, HDR, 6, gl.LINEAR_MIPMAP_LINEAR), mz = zbuffer(mw, mh), half = flat(hw, hh, gl.DEPTH_COMPONENT24, 1, gl.NEAREST, gl.NEAREST), air = flat(hw, hh, gl.RGBA8), air2 = flat(hw, hh, gl.RGBA8);
     const big = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, big); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, color); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, z);
     const bloom = []; for (let i = 0, a = hw, b = hh; i < 6 && a > 8 && b > 8; i++, a >>= 1, b >>= 1) { const t = flat(a, b, HDR); bloom.push({ t, w: a, h: b, f: target([t]) }); }

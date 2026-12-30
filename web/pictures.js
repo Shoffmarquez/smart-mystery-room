@@ -2,7 +2,21 @@
 const HAND = '"Patrick Hand","Segoe Print","Bradley Hand",cursive', SANS = '"Nunito","Segoe UI",system-ui,sans-serif', SHOW = '"Fredoka","Trebuchet MS",sans-serif';
 // Sharper pictures and surfaces where there is memory for them: a computer, then a headset, then a phone.
 const HEADSET = /OculusBrowser|Quest/.test(navigator.userAgent), PHONE = !HEADSET && matchMedia('(pointer:coarse)').matches;
-const PICTURE_SIZE = PHONE ? 1024 : HEADSET ? 1536 : 2048, SURFACE_SIZE = HEADSET || PHONE ? 1024 : 1536;
+// Phones close a page that uses too much memory, without warning. So a phone starts light, and if its last visit
+// ended in a crash it starts lighter still (1), and after that it asks before trying again (2).
+const phone = (() => {
+  const KEY = 'smart-room-phone', put = v => { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch {} };
+  let was = {}; try { was = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
+  const level = PHONE ? Math.min(2, (was.level | 0) + (was.open ? 1 : 0)) : 0, mark = open => put({ level: next, open }); let next = level;
+  if (PHONE) {
+    // A page that closes normally says so. A page that crashes can't, and leaves the mark behind.
+    if (level < 2) { mark(document.visibilityState === 'visible'); document.addEventListener('visibilitychange', () => mark(document.visibilityState === 'visible')); addEventListener('pagehide', () => mark(false)); }
+    log('phone picture', { level, lastVisitCrashed: !!was.open });
+  }
+  return { level, again() { put({ level: 1, open: false }); location.reload(); }, lighter() { next = Math.min(2, level + 1); mark(false); location.reload(); } };
+})();
+const PICTURE_SIZE = PHONE ? (phone.level ? 512 : 768) : HEADSET ? 1536 : 2048, SURFACE_SIZE = PHONE ? (phone.level ? 256 : 512) : HEADSET ? 1024 : 1536;
+let sketch = null; // Phones reuse one canvas for every picture, because they are slow to give the memory back.
 
 function wrapText(c, text, x, y, width, line) {
   for (const para of text.split('\n')) {
@@ -19,7 +33,7 @@ function wrapText(c, text, x, y, width, line) {
 // w and h are the picture's own units, stretched to a square layer and unstretched again on the wall.
 function drawPicture(layer, room) {
   const sizes = [[1960, 1140], [1560, 980], [1420, 840], [660, 860], [780, 860], [580, 860], [1720, 1120], [560, 420], [1000, 200], [1000, 1000], [1040, 680], [440, 600], [980, 290], [200, 300], [2980, 2180]];
-  const [w, h] = sizes[layer], el = document.createElement('canvas');
+  const [w, h] = sizes[layer], el = PHONE ? sketch ||= document.createElement('canvas') : document.createElement('canvas');
   el.width = el.height = PICTURE_SIZE;
   const c = el.getContext('2d');
   c.scale(PICTURE_SIZE / w, PICTURE_SIZE / h);

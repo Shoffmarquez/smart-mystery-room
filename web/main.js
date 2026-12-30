@@ -4,6 +4,8 @@ const NONE = 99, LETTERS = 'SMART', SAVE = 'smart-room-1', CLUES = [6, 13, 7, 8,
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 
 async function start(saved) {
+  if (phone.level > 1) { $('intro-text').textContent = 'This phone closed the game twice, most likely because it ran out of memory. Close other tabs and apps, then try again. It also runs on a computer or a Meta Quest.'; $('enter').textContent = 'Try again'; $('enter').disabled = false; $('enter').onclick = () => phone.again(); const more = $('intro-text').nextElementSibling; if (more?.tagName === 'P') more.hidden = true;
+    const text = $('log-text'); $('log-save').hidden = $('log-clear').hidden = true; $('intro-log').onclick = () => { text.value = log.text(); $('log').showModal(); }; $('log-close').onclick = () => $('log').close(); $('log-copy').onclick = () => navigator.clipboard.writeText(text.value).then(() => { $('log-said').textContent = 'Copied.'; }, () => { text.focus(); text.select(); $('log-said').textContent = 'The text is selected, so you can copy it yourself.'; }); return; }
   let room, view;
   try {
     room = await openRoom(Uint8Array.from(atob(window.ROOM_WASM), c => c.charCodeAt(0)));
@@ -247,8 +249,8 @@ async function start(saved) {
   // ── Frames ──
   const pics = Array.from({ length: 15 }, (_, i) => i); paint(pics); refresh();
   await view.prepare(room.frame(0, 0, 0, innerWidth / innerHeight, 1, 1).parts); document.body.classList.add('lit');
-  canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); save(); setTimeout(() => location.reload(), 300); });
-  let before = performance.now(), lastTick = 0, scale = Math.min(devicePixelRatio || 1, 2), slow = 0;
+  canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); save(); setTimeout(() => PHONE ? phone.lighter() : location.reload(), 300); });
+  let before = performance.now(), lastTick = 0, scale = Math.min(devicePixelRatio || 1, PHONE ? (phone.level ? 1 : 1.5) : 2), slow = 0;
   const ticking = now => { if (room.stage > 3 && playing && !ended && now - lastTick > 1000) { lastTick = now; sound.play('tick'); } };
   const frame = now => {
     if (vr?.on) { before = now; requestAnimationFrame(frame); return; }
