@@ -61,8 +61,16 @@ const sound = (() => {
     slide() { rumble(.2, 1.9, .9, 220); tone(70, 2, .3, .3); },
     creak() { rumble(0, 1.2, .5, 480); },
     tick() { tone(2100, 0, .025, .025, 'square'); },
+    // For fires: a pin sliding out, a flame catching, and an alarm bell heard through a wall.
+    pin() { [2900, 3700, 5200].forEach((f, i) => tone(f, i * .035, .22, .05, 'triangle')); rumble(0, .09, .5, 6000); },
+    whoosh() { rumble(0, 1.5, 1.6, 420); rumble(.05, .8, .5, 2400); tone(58, 0, 1.1, .4); },
+    out() { rumble(0, 1.6, .5, 5200); },
+    bell() { for (let i = 0; i < 9; i++) { tone(1180, i * .11, .16, .035, 'triangle'); tone(2360, i * .11, .1, .012); } },
     strike() { for (let i = 0; i < 5; i++) { tone(196, i * .9, 2.4, .2); tone(394, i * .9, 1.6, .08); tone(531, i * .9, 1, .05); } },
   };
+  // Steady sounds, such as burning and spraying, made from one looped second of noise.
+  const steady = {}, KINDS = { fire: ['lowpass', 520, .7], crackle: ['bandpass', 1900, .8], spray: ['highpass', 2600, .5], gush: ['bandpass', 900, .5] };
+  const hum = (n, v) => { if (!ac || ac.state !== 'running') return; if (!on) v = 0; let s = steady[n]; if (!s) { if (!v) return; const [type, f, q] = KINDS[n], len = ac.sampleRate * 2, b = ac.createBuffer(1, len, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < len; i++) { const r = Math.random() * 2 - 1; d[i] = n === 'crackle' ? (Math.random() < .0009 ? 1 : 0) + (i ? d[i - 1] * .86 : 0) * Math.sign(r) : r; } const src = ac.createBufferSource(), k = ac.createBiquadFilter(), g = ac.createGain(); src.buffer = b; src.loop = true; k.type = type; k.frequency.value = f; k.Q.value = q; g.gain.value = 0; src.connect(k).connect(g).connect(out); src.start(); s = steady[n] = { g, v: 0 }; } if (Math.abs(s.v - v) > .004) { s.v = v; s.g.gain.setTargetAtTime(v, ac.currentTime, .06); } };
   const LEVEL = .9, keep = () => { if (tunes && playing && ac.state === 'running') tunes.fill(ac.currentTime + 1.6); };
   return {
     get musicOn() { return playing; },
@@ -74,7 +82,7 @@ const sound = (() => {
     },
     pause(off) { if (ac) off ? ac.suspend() : ac.resume(); },
     mood(n) { stage = n; if (tunes) tunes.mood = n; },
-    toggle() { on = !on; return on; },
+    toggle() { on = !on; return on; }, hum,
     toggleMusic() { playing = !playing; try { localStorage.setItem('smart-room-music', playing ? 'on' : 'off'); } catch {} tunes?.level(playing ? LEVEL : 0, 1.2); keep(); return playing; },
     play(n) { if (on && ac && ac.state === 'running') try { play[n](); } catch {} },
   };

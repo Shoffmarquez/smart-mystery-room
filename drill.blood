@@ -1,0 +1,561 @@
+/// The fire extinguisher training: how fires burn, what each extinguisher does to them, and the PASS steps.
+/// Which extinguisher suits which fire comes from the page's content file, because countries differ.
+namespace smart_room
+
+pub const DRILL: u32 = 100
+pub const FIRES: u32 = 6
+pub const TOOLS: u32 = 6
+pub const PATCHES: u64 = 7
+
+// What the player is doing.
+pub const LOOKING: u32 = 0
+pub const CHOOSING: u32 = 1
+pub const PULLING: u32 = 2
+pub const FIGHTING: u32 = 3
+pub const OUT: u32 = 4
+pub const FAILED: u32 = 5
+pub const LEFT: u32 = 6
+
+// How an extinguisher does on a fire.
+pub const DANGEROUS: u32 = 0
+pub const USELESS: u32 = 1
+pub const WORKS: u32 = 2
+pub const BEST: u32 = 3
+
+// Why it went wrong.
+pub const FLARED: u32 = 1
+pub const EMPTY: u32 = 2
+pub const GAS: u32 = 3
+
+/// The fire whose fuel keeps coming: putting out the flame leaves the gas.
+pub const GAS_FIRE: u32 = 5
+
+/// Seconds of spray in a full extinguisher.
+pub const FULL: f32 = 16.0
+
+/// For each fire: half its width, the height of its base, and how far back it burns.
+pub const BASES: [f32; 18] = [
+    0.58, 0.14, 1.92,
+    0.58, 0.12, 2.05,
+    0.36, 0.48, 1.92,
+    0.44, 0.92, 2.05,
+    0.42, 0.84, 2.05,
+    0.16, 1.06, 2.05,
+]
+
+@repr(C) @derive(Copy)
+pub struct Drill {
+    pub g: Game
+    pub phase: u32
+    pub fire: u32
+    pub tool: u32
+    pub reason: u32
+    pub rules: [u32; 36]
+    pub heat: [f32; 7]
+    pub steam: [f32; 7]
+    pub rise: [f32; 6]
+    // The extinguisher in the player's hands: where it is, which way it faces, and its moving parts.
+    pub hold: [f32; 3]
+    pub turn: f32
+    pub pin: f32
+    pub lever: f32
+    pub squeezing: u32
+    pub in_headset: u32
+    // The line being aimed along, the nozzle, and the point it reaches.
+    pub eye: [f32; 3]
+    pub dir: [f32; 3]
+    pub nozzle: [f32; 3]
+    pub hit: [f32; 3]
+    pub charge: f32
+    pub fury: f32
+    pub since: f32
+    pub sprayed: f32
+    pub on_base: f32
+    pub too_high: f32
+    pub sweeps: u32
+    pub way: f32
+    pub last_x: f32
+}
+
+pub fn new_drill() -> Drill {
+    let g = new_game()
+    g.theme = DRILL
+    g.z = -1.3
+    g.yaw = std.f32.PI
+    Drill {
+        g: g, phase: LOOKING, fire: 0, tool: NONE, reason: 0
+        rules: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+        heat: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], steam: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+        rise: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+        hold: [0.0, 0.0, 0.0], turn: 0.0, pin: 0.0, lever: 0.0, squeezing: 0, in_headset: 0
+        eye: [0.0, 1.6, -1.3], dir: [0.0, 0.0, 1.0], nozzle: [0.0, 1.3, -0.6], hit: [0.0, 0.5, 2.0]
+        charge: 1.0, fury: 0.0, since: 0.0, sprayed: 0.0, on_base: 0.0, too_high: 0.0, sweeps: 0, way: 0.0, last_x: 0.0
+    }
+}
+
+pub fn base(fire: u32, what: u64) -> f32 { BASES[fire.to_u64() * 3 + what] }
+
+pub fn set_rule(mut d: Drill, fire: u32, tool: u32, grade: u32) -> bool {
+    if fire >= FIRES || tool >= TOOLS || grade > BEST { return false }
+    d.rules[(fire * TOOLS + tool).to_u64()] = grade
+    true
+}
+
+pub fn grade(d: Drill) -> u32 {
+    if d.tool >= TOOLS { return NONE }
+    d.rules[(d.fire * TOOLS + d.tool).to_u64()]
+}
+
+fn enter_phase(mut d: Drill, phase: u32) {
+    d.phase = phase
+    d.since = 0.0
+    d.squeezing = 0
+}
+
+/// Brings a fire up out of the floor and lights it.
+pub fn start_fire(mut d: Drill, fire: u32) -> bool {
+    if fire >= FIRES { return false }
+    d.fire = fire
+    relight(mut d)
+    enter_phase(mut d, LOOKING)
+    true
+}
+
+/// The same fire again, with a full extinguisher back on every hook.
+pub fn relight(mut d: Drill) {
+    d.heat = [0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6]
+    d.steam = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    d.tool = NONE
+    d.reason = 0
+    d.pin = 0.0
+    d.charge = 1.0
+    d.fury = 0.0
+    d.sprayed = 0.0
+    d.on_base = 0.0
+    d.too_high = 0.0
+    d.sweeps = 0
+    d.way = 0.0
+    enter_phase(mut d, CHOOSING)
+}
+
+pub fn take(mut d: Drill, tool: u32) -> bool {
+    if d.phase != CHOOSING || tool >= TOOLS { return false }
+    d.tool = tool
+    d.hold = rack_place(tool)
+    d.turn = 0.0 - std.f32.HALF_PI
+    enter_phase(mut d, PULLING)
+    true
+}
+
+pub fn pull_pin(mut d: Drill) -> bool {
+    if d.phase != PULLING { return false }
+    enter_phase(mut d, FIGHTING)
+    true
+}
+
+pub fn walk_out(mut d: Drill) { enter_phase(mut d, LEFT) }
+
+pub fn burning(d: Drill) -> f32 {
+    let sum: f32 = 0.0
+    for h in d.heat { sum += h }
+    sum / 7.0
+}
+
+/// How much of the spray lands on a patch of the fire's base. Aiming up into the flames does next to nothing.
+fn landing(d: Drill, i: u64) -> f32 {
+    let w = base(d.fire, 0)
+    let x = 0.0 - w + 2.0 * w * i.to_f32() / 6.0
+    let dx = (d.hit[0] - x) / 0.19
+    let dy = (d.hit[1] - base(d.fire, 1)) / 0.21
+    std.f32.exp(0.0 - dx * dx - dy * dy)
+}
+
+fn aim_spray(mut d: Drill) {
+    let z = base(d.fire, 2)
+    if d.dir[2] < 0.05 { d.hit = [d.eye[0] + d.dir[0] * 3.0, d.eye[1] + d.dir[1] * 3.0, d.eye[2] + d.dir[2] * 3.0]; return }
+    let t = (z - d.eye[2]) / d.dir[2]
+    let y = d.eye[1] + d.dir[1] * t
+    // Aimed at the floor in front: it lands there.
+    let k = if y < 0.0 && d.dir[1] < -0.01 { 0.0 - d.eye[1] / d.dir[1] } else { t }
+    d.hit = [d.eye[0] + d.dir[0] * k, std.f32.max(0.0, d.eye[1] + d.dir[1] * k), d.eye[2] + d.dir[2] * k]
+}
+
+/// Spray reaches a few metres. From across the room, little of it arrives.
+pub fn reach(d: Drill) -> f32 {
+    let far = std.f32.hypot(d.hit[0] - d.nozzle[0], d.hit[2] - d.nozzle[2])
+    std.f32.clamp((5.0 - far) / 1.2, 0.0, 1.0)
+}
+
+fn fight(mut d: Drill, dt: f32) {
+    aim_spray(mut d)
+    let on = d.squeezing == 1 && d.charge > 0.0
+    let g = grade(d)
+    let before = d.heat
+    let strength: f32 = match g { 3 => 0.62, 2 => 0.5, 1 => 0.10, _ => 0.0 }
+    let touch: f32 = 0.0
+    for i in 0..PATCHES {
+        let k: f32 = if on { landing(d, i) * reach(d) } else { 0.0 }
+        touch = std.f32.max(touch, k)
+        let left: f32 = if i > 0 { before[i - 1] } else { 0.0 }
+        let right: f32 = if i < 6 { before[i + 1] } else { 0.0 }
+        let h = before[i] - strength * k * dt
+        // The wrong type can shrink a flame, never finish it.
+        if g == USELESS && k > 0.05 { h = std.f32.max(h, std.f32.min(before[i], 0.3)) }
+        // Left alone, a patch grows back, and a burning neighbour lights it again.
+        if k < 0.25 {
+            if before[i] > 0.03 { h += dt * 0.035 * (0.4 + before[i]) }
+            if left + right > 0.5 { h += dt * 0.022 * (left + right) }
+        }
+        d.heat[i] = std.f32.clamp(h, 0.0, 1.0)
+        d.steam[i] = ease(d.steam[i], if k > 0.3 { 1.0 } else { 0.0 }, dt * 4.0)
+    }
+    if on {
+        d.charge = std.f32.max(0.0, d.charge - dt / FULL)
+        d.sprayed += dt
+        if touch > 0.35 { d.on_base += dt }
+        if d.hit[1] > base(d.fire, 1) + 0.3 { d.too_high += dt }
+        // A sweep is a change of direction after moving a fair way across.
+        let step = d.hit[0] - d.last_x
+        if std.f32.abs(step) > 0.22 {
+            let way: f32 = if step > 0.0 { 1.0 } else { -1.0 }
+            if way != d.way { d.sweeps += 1 }
+            d.way = way
+            d.last_x = d.hit[0]
+        }
+        if g == DANGEROUS { d.fury += dt * (0.1 + 0.32 * touch) }
+    }
+    if d.fury > 0.75 { d.reason = FLARED; enter_phase(mut d, FAILED); return }
+    if burning(d) < 0.022 {
+        d.heat = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+        // The flame is out, but the gas is not.
+        if d.fire == GAS_FIRE { d.reason = GAS; enter_phase(mut d, FAILED) } else { enter_phase(mut d, OUT) }
+        return
+    }
+    if d.charge <= 0.0 { d.reason = EMPTY; enter_phase(mut d, FAILED) }
+}
+
+/// Points out of 100: naming the fire (25), the extinguisher (25), aim (30) and what is left in the tank (20).
+pub fn points(d: Drill, misses: u32) -> u32 {
+    let known: f32 = if misses == 0 { 25.0 } else { if misses == 1 { 12.0 } else { 5.0 } }
+    if d.phase == LEFT { return if d.fire == GAS_FIRE { (known * 4.0).to_u32() } else { 0 } }
+    if d.phase != OUT { return 0 }
+    let choice: f32 = if grade(d) == BEST { 25.0 } else { 15.0 }
+    let aim = 30.0 * std.f32.min(1.0, d.on_base / std.f32.max(0.1, d.sprayed) * 1.12)
+    let spare = 20.0 * std.f32.min(1.0, d.charge * 2.6)
+    (known + choice + aim + spare + 0.5).to_u32()
+}
+
+/// Everything that moves by itself.
+pub fn drill_step(mut d: Drill, dt: f32) {
+    d.since += dt
+    for i in 0..6u64 {
+        let goal: f32 = if i.to_u32() == d.fire { 1.0 } else { 0.0 }
+        // The old set sinks before the new one comes up.
+        let other: f32 = 0.0
+        for k in 0..6u64 { if k != i { other = std.f32.max(other, d.rise[k]) } }
+        if goal < 0.5 { d.rise[i] = std.f32.max(0.0, d.rise[i] - dt * 0.9) }
+        else if other < 0.02 { d.rise[i] = std.f32.min(1.0, d.rise[i] + dt * 0.75) }
+    }
+    if d.phase == FIGHTING { fight(mut d, dt) }
+    if d.phase == FAILED && d.reason != GAS {
+        for i in 0..PATCHES { d.heat[i] = ease(d.heat[i], 1.0, dt * 3.0) }
+    }
+    if d.phase == FAILED && d.reason == GAS && d.since > 1.4 {
+        for i in 0..PATCHES { d.heat[i] = ease(d.heat[i], 1.0, dt * 8.0) }
+    }
+    for i in 0..PATCHES { if d.phase != FIGHTING { d.steam[i] = ease(d.steam[i], 0.0, dt * 0.9) } }
+    if d.phase > PULLING && d.tool != NONE { d.pin = std.f32.min(1.0, d.pin + dt * 1.1) }
+    d.lever = ease(d.lever, if d.phase == FIGHTING && d.squeezing == 1 { 1.0 } else { 0.0 }, dt * 14.0)
+    if d.tool != NONE {
+        let to = carry(d)
+        let rate = dt * 4.5
+        for i in 0..3u64 { d.hold[i] = ease(d.hold[i], to[i], rate) }
+        let gap = std.f32.rem_euclid(0.0 - d.g.yaw - d.turn + std.f32.PI, std.f32.TAU) - std.f32.PI
+        d.turn += gap * (1.0 - std.f32.exp(0.0 - rate))
+    }
+}
+
+/// Where the extinguisher hangs: up in front while the pin is pulled, then at the side.
+fn carry(d: Drill) -> [f32; 3] {
+    let (s, c) = std.f32.sin_cos(d.g.yaw)
+    let near = d.phase == PULLING
+    let narrow = d.g.aspect < 0.8 && d.in_headset == 0
+    let forward: f32 = if near { 0.62 } else { if d.in_headset == 1 { 0.32 } else { 0.86 } }
+    let right: f32 = if near { 0.02 } else { if narrow { 0.24 } else { 0.40 } }
+    let down: f32 = if near { 0.80 } else { 1.02 }
+    [d.g.x + s * forward + c * right, d.g.y - down, d.g.z - c * forward + s * right]
+}
+
+/// Aims from a point on the screen. The nozzle sits below and to the right of the eye.
+pub fn point_at(mut d: Drill, nx: f32, ny: f32, on: bool) {
+    let r = ray(d.g, nx, ny)
+    let (s, c) = std.f32.sin_cos(d.g.yaw)
+    d.in_headset = 0
+    d.eye = [d.g.x, d.g.y, d.g.z]
+    let len = std.f32.sqrt(r[0] * r[0] + r[1] * r[1] + r[2] * r[2])
+    d.dir = [r[0] / len, r[1] / len, r[2] / len]
+    d.squeezing = if on { 1 } else { 0 }
+    let side: f32 = if d.g.aspect < 0.8 { 0.10 } else { 0.17 }
+    d.nozzle = [d.g.x + s * 0.72 + c * side, d.g.y - 0.27, d.g.z - c * 0.72 + s * side]
+}
+
+/// Aims along a hand.
+pub fn grip(mut d: Drill, o: [f32; 3], way: [f32; 3], on: bool) {
+    d.in_headset = 1
+    d.eye = o
+    d.dir = way
+    d.nozzle = o
+    d.squeezing = if on { 1 } else { 0 }
+}
+
+// ── Places in the hall ──────────────────────────────────────────────────────
+
+/// Where an extinguisher stands on the rack.
+pub fn rack_place(tool: u32) -> [f32; 3] { [3.80, 0.72, -2.12 + tool.to_f32() * 0.47] }
+
+/// Where the pin is while an extinguisher is held.
+pub fn pin_place(d: Drill) -> [f32; 3] {
+    let (s, c) = std.f32.sin_cos(d.turn)
+    let y: f32 = if d.tool == 3 { 0.66 } else { 0.585 }
+    [d.hold[0] + s * 0.07, d.hold[1] + y, d.hold[2] + c * 0.07]
+}
+
+/// 0 to 5 the rack, 6 the fire, 7 the exit, 8 the pin, 9 to 12 the posters.
+pub fn drill_box(d: Drill, spot: u32) -> Aabb {
+    if spot < TOOLS {
+        let p = rack_place(spot)
+        return Aabb { x0: 3.6, y0: 0.7, z0: p[2] - 0.2, x1: 4.0, y1: 1.45, z1: p[2] + 0.2 }
+    }
+    if spot == 8 {
+        let p = pin_place(d)
+        return Aabb { x0: p[0] - 0.11, y0: p[1] - 0.11, z0: p[2] - 0.11, x1: p[0] + 0.11, y1: p[1] + 0.11, z1: p[2] + 0.11 }
+    }
+    match spot {
+        6 => Aabb { x0: -0.85, y0: 0.0, z0: 1.7, x1: 0.85, y1: 1.7, z1: 2.8 }
+        7 => Aabb { x0: -0.55, y0: 0.0, z0: -3.4, x1: 0.55, y1: 2.65, z1: -3.05 }
+        9 => Aabb { x0: -4.05, y0: 1.0, z0: -2.1, x1: -3.88, y1: 2.2, z1: -0.3 }
+        10 => Aabb { x0: -3.35, y0: 1.0, z0: -3.3, x1: -1.25, y1: 2.2, z1: -3.05 }
+        11 => Aabb { x0: 1.25, y0: 1.0, z0: -3.3, x1: 3.35, y1: 2.2, z1: -3.05 }
+        _ => Aabb { x0: 3.88, y0: 1.05, z0: 1.2, x1: 4.05, y1: 2.05, z1: 2.1 }
+    }
+}
+
+pub fn drill_view(spot: u32) -> [f32; 5] {
+    let west: f32 = 0.0 - std.f32.HALF_PI
+    let east: f32 = std.f32.HALF_PI
+    if spot < TOOLS { return [2.45, 1.45, rack_place(spot)[2], east, -0.24] }
+    match spot {
+        6 => [0.0, 1.6, -0.75, std.f32.PI, -0.13]
+        7 => [0.0, 1.6, -1.2, 0.0, 0.04]
+        9 => [-2.2, 1.6, -1.2, west, 0.0]
+        10 => [-2.3, 1.6, -1.35, 0.0, 0.0]
+        11 => [2.3, 1.6, -1.35, 0.0, 0.0]
+        12 => [2.75, 1.55, 1.65, east, 0.0]
+        13 => [1.25, 1.55, -0.95, east, -0.16]
+        15 => [0.0, 1.6, -0.75, std.f32.PI, -0.2]
+        _ => [0.0, 1.6, -1.3, std.f32.PI, -0.1]
+    }
+}
+
+pub fn drill_open(d: Drill, spot: u32) -> bool {
+    if spot < TOOLS { return d.phase <= CHOOSING }
+    if spot == 6 { return d.phase <= CHOOSING && d.rise[d.fire.to_u64()] > 0.9 }
+    if spot == 7 { return d.phase <= PULLING }
+    if spot == 8 { return d.phase == PULLING && d.since > 0.9 }
+    spot < 13 && d.phase <= CHOOSING
+}
+
+const HALL_SOLIDS: [f32; 8] = [
+    3.45, -2.5, 4.0, 0.6,
+    -0.95, 1.2, 0.95, 3.2,
+]
+
+pub fn hall_blocked(x: f32, z: f32) -> bool {
+    for i in 0..2u64 {
+        if hits(x, z, HALL_SOLIDS[i * 4], HALL_SOLIDS[i * 4 + 1], HALL_SOLIDS[i * 4 + 2], HALL_SOLIDS[i * 4 + 3]) { return true }
+    }
+    false
+}
+
+/// Glides to a spot. 13 is the whole rack, 14 the start.
+pub fn drill_focus(mut d: Drill, spot: u32) -> bool {
+    if spot < 13 && !drill_open(d, spot) { return false }
+    d.g.focus = if spot < 13 { spot } else { NONE }
+    if spot != 8 { start_glide(mut d.g, drill_view(spot)) }
+    true
+}
+
+pub fn drill_aim(d: Drill, o: [f32; 3], way: [f32; 3]) -> u32 {
+    let best = NONE
+    let best_t: f32 = 50.0
+    for s in 0..13u32 {
+        if drill_open(d, s) {
+            let t = ray_box(o, way, drill_box(d, s))
+            if t >= 0.0 && t < best_t { best = s; best_t = t }
+        }
+    }
+    if best == NONE && way[1] < -0.02 && d.phase <= CHOOSING {
+        let t = (0.0 - o[1]) / way[1]
+        let x = o[0] + way[0] * t
+        let z = o[2] + way[2] * t
+        if x > -4.0 && x < 4.0 && z > -3.2 && z < 3.2 { return FLOOR }
+    }
+    best
+}
+
+pub fn drill_tap(mut d: Drill, nx: f32, ny: f32) -> u32 {
+    let r = ray(d.g, nx, ny)
+    let hit = drill_aim(d, [d.g.x, d.g.y, d.g.z], r)
+    if hit == FLOOR && d.g.focus == NONE && d.g.glide >= 1.0 {
+        let t = (0.0 - d.g.y) / r[1]
+        d.g.walk_x = std.f32.clamp(d.g.x + r[0] * t, -3.7, 3.7)
+        d.g.walk_z = std.f32.clamp(d.g.z + r[2] * t, -2.9, 2.9)
+        d.g.walking = 1
+    } else if hit < SPOTS {
+        let _ = drill_focus(mut d, hit)
+    }
+    hit
+}
+
+// ── What the page calls ─────────────────────────────────────────────────────
+
+@export("sr_d_size")
+pub fn api_d_size() -> u32 { std.mem.size_of<Drill>().to_u32() }
+
+@export("sr_d_new")
+pub fn api_d_new(mut d: Drill) { d = new_drill() }
+
+@export("sr_d_rule")
+pub fn api_d_rule(mut d: Drill, fire: u32, tool: u32, g: u32) -> u32 { if set_rule(mut d, fire, tool, g) { 1 } else { 0 } }
+
+@export("sr_d_build")
+pub fn api_d_build(mut verts: [f32], mut ranges: [u32]) -> u32 { build_hall(mut verts, mut ranges).to_u32() }
+
+@export("sr_d_start")
+pub fn api_d_start(mut d: Drill, fire: u32) -> u32 { if start_fire(mut d, fire) { 1 } else { 0 } }
+
+/// 1 back to choosing, 2 pull the pin, 3 leave by the exit.
+@export("sr_d_do")
+pub fn api_d_do(mut d: Drill, what: u32) -> u32 {
+    match what {
+        1 => { relight(mut d); 1 }
+        2 => if pull_pin(mut d) { 1 } else { 0 }
+        3 => { walk_out(mut d); 1 }
+        _ => 0
+    }
+}
+
+@export("sr_d_take")
+pub fn api_d_take(mut d: Drill, tool: u32) -> u32 { if take(mut d, tool) { 1 } else { 0 } }
+
+@export("sr_d_point")
+pub fn api_d_point(mut d: Drill, nx: f32, ny: f32, on: u32) { point_at(mut d, nx, ny, on == 1) }
+
+@export("sr_d_grip")
+pub fn api_d_grip(mut d: Drill, ox: f32, oy: f32, oz: f32, dx: f32, dy: f32, dz: f32, on: u32, mut parts: [f32]) {
+    grip(mut d, [ox, oy, oz], [dx, dy, dz], on == 1)
+    if parts.len() >= HALL_PARTS * PART_FLOATS { pose_hall(d, mut parts) }
+}
+
+@export("sr_d_frame")
+pub fn api_d_frame(mut d: Drill, forward: f32, strafe: f32, dt: f32, aspect: f32, share_x: f32, share_y: f32, mut camera: [f32], mut parts: [f32]) {
+    if camera.len() < 20 || parts.len() < HALL_PARTS * PART_FLOATS { return }
+    let still = d.phase > CHOOSING
+    step(mut d.g, if still { 0.0 } else { forward }, if still { 0.0 } else { strafe }, dt)
+    drill_step(mut d, std.f32.clamp(dt, 0.0, 0.1))
+    set_lens(mut d.g, aspect, share_x, share_y)
+    let m = view_projection(d.g)
+    for i in 0..16u64 { camera[i] = m[i] }
+    camera[16] = d.g.x
+    camera[17] = d.g.y
+    camera[18] = d.g.z
+    pose_hall(d, mut parts)
+}
+
+@export("sr_d_headset")
+pub fn api_d_headset(mut d: Drill, x: f32, z: f32, yaw: f32, forward: f32, strafe: f32, dt: f32, mut at: [f32], mut parts: [f32]) {
+    if at.len() < 2 || parts.len() < HALL_PARTS * PART_FLOATS { return }
+    d.in_headset = 1
+    headset(mut d.g, x, z, yaw, forward, strafe, dt)
+    drill_step(mut d, std.f32.clamp(dt, 0.0, 0.1))
+    at[0] = d.g.x
+    at[1] = d.g.z
+    pose_hall(d, mut parts)
+}
+
+@export("sr_d_look")
+pub fn api_d_look(mut d: Drill, dx: f32, dy: f32) { look(mut d.g, dx, dy) }
+
+@export("sr_d_pick")
+pub fn api_d_pick(mut d: Drill, x: f32, y: f32) -> u32 { drill_aim(d, [d.g.x, d.g.y, d.g.z], ray(d.g, x, y)) }
+
+@export("sr_d_tap")
+pub fn api_d_tap(mut d: Drill, x: f32, y: f32) -> u32 { drill_tap(mut d, x, y) }
+
+@export("sr_d_aim")
+pub fn api_d_aim(mut d: Drill, ox: f32, oy: f32, oz: f32, dx: f32, dy: f32, dz: f32) -> u32 { drill_aim(d, [ox, oy, oz], [dx, dy, dz]) }
+
+@export("sr_d_free")
+pub fn api_d_free(mut d: Drill, x: f32, z: f32) -> u32 { if blocked(d.g, x, z) { 0 } else { 1 } }
+
+@export("sr_d_focus")
+pub fn api_d_focus(mut d: Drill, spot: u32) -> u32 { if drill_focus(mut d, spot) { 1 } else { 0 } }
+
+@export("sr_d_leave")
+pub fn api_d_leave(mut d: Drill) { leave(mut d.g) }
+
+@export("sr_d_stand")
+pub fn api_d_stand(spot: u32, mut out: [f32]) {
+    if out.len() < 3 { return }
+    let v = drill_view(spot)
+    out[0] = v[0]
+    out[1] = v[2]
+    out[2] = v[3]
+}
+
+@export("sr_d_spot")
+pub fn api_d_spot(mut d: Drill, spot: u32, mut out: [f32]) -> u32 {
+    if out.len() < 3 || !drill_open(d, spot) { return 0 }
+    let b = drill_box(d, spot)
+    out[0] = (b.x0 + b.x1) * 0.5
+    out[1] = (b.y0 + b.y1) * 0.5
+    out[2] = (b.z0 + b.z1) * 0.5
+    1
+}
+
+@export("sr_d_points")
+pub fn api_d_points(mut d: Drill, misses: u32) -> u32 { points(d, misses) }
+
+/// Everything the page draws or says: see `STATE` in web/fire/drill.js for the order.
+@export("sr_d_state")
+pub fn api_d_state(mut d: Drill, mut out: [f32]) {
+    if out.len() < 48 { return }
+    out[0] = d.phase.to_f32()
+    out[1] = d.fire.to_f32()
+    out[2] = d.tool.to_f32()
+    out[3] = d.reason.to_f32()
+    out[4] = d.charge
+    out[5] = burning(d)
+    out[6] = d.since
+    out[7] = if d.squeezing == 1 && d.phase == FIGHTING && d.charge > 0.0 { 1.0 } else { 0.0 }
+    out[8] = d.sweeps.to_f32()
+    out[9] = d.sprayed
+    out[10] = d.on_base
+    out[11] = d.too_high
+    out[12] = grade(d).to_f32()
+    out[13] = d.fury
+    out[14] = d.rise[d.fire.to_u64()]
+    out[15] = reach(d)
+    for i in 0..3u64 {
+        out[16 + i] = d.nozzle[i]
+        out[19 + i] = d.hit[i]
+        out[22 + i] = d.hold[i]
+        out[25 + i] = base(d.fire, i)
+    }
+    for i in 0..7u64 {
+        out[28 + i] = d.heat[i]
+        out[35 + i] = d.steam[i]
+    }
+    out[42] = d.turn
+    out[43] = d.pin
+}

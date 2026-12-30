@@ -1,12 +1,9 @@
 // Turns taps, keys and form choices into calls to Blood, and shows what Blood answers.
-const $ = id => document.getElementById(id);
-const NONE = 99, LETTERS = BOOK.training.word, CLUES = [6, 13, 7, 8, 9, 10, 11], calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const NONE = 99, LETTERS = BOOK.training.word, CLUES = [6, 13, 7, 8, 9, 10, 11];
 
 async function start(saved) {
   const introRest = $('intro-text').nextElementSibling;
-  if (phone.ask) { $('intro-text').textContent = 'The game closed unexpectedly on this phone. Try again opens a lighter version, and it helps to close other tabs first. If it keeps happening, the Log below shows where it stopped. The game also runs on a computer or a Meta Quest.'; $('enter').textContent = 'Try again'; $('enter').disabled = false; $('enter').onclick = () => phone.again(); introRest.hidden = $('change').hidden = true;
-    const text = $('log-text'); $('log-save').hidden = $('log-clear').hidden = true; $('intro-log').onclick = () => { text.value = log.text(); $('log').showModal(); }; $('log-close').onclick = () => $('log').close(); $('log-copy').onclick = () => navigator.clipboard.writeText(text.value).then(() => { $('log-said').textContent = 'Copied.'; }, () => { text.focus(); text.select(); $('log-said').textContent = 'The text is selected, so you can copy it yourself.'; }); return; }
+  if (phone.ask) { afterCrash(introRest, $('change')); return; }
   // No 3D until the questions are answered, because the answers decide which room to build.
   const story = makeStory(knownAnswers() || await askPlayer()), scene = story.c;
   document.title = $('intro-title').textContent = scene.title; [$('intro-text').textContent, introRest.textContent] = scene.intro; $('enter').textContent = scene.enter;
@@ -214,39 +211,21 @@ async function start(saved) {
   const music = $('music'), showMusic = () => { music.textContent = sound.musicOn ? 'Music on' : 'Music off'; music.setAttribute('aria-pressed', String(sound.musicOn)); };
   music.onclick = () => { sound.toggleMusic(); showMusic(); }; showMusic();
   // ── Log ──
-  const saver = window.claude?.use ? window.claude.use('downloads').catch(() => null) : null, box = $('log'), said = t => { $('log-said').textContent = t; };
-  const openLog = () => { $('log-text').value = log.text(); said(''); if (!box.open) box.showModal(); $('log-text').scrollTop = 1e6; };
-  for (const id of ['note-log', 'intro-log', 'hud-log']) $(id).onclick = openLog;
-  $('log-close').onclick = () => box.close(); $('log-clear').onclick = () => { log.clear(); openLog(); said('Cleared.'); };
-  $('log-copy').onclick = async () => { const t = $('log-text'); try { await navigator.clipboard.writeText(t.value); said('Copied.'); } catch { t.focus(); t.select(); let ok = false; try { ok = document.execCommand('copy'); } catch {} said(ok ? 'Copied.' : 'This browser blocked copying. The text is selected, so you can copy it yourself.'); } };
-  $('log-save').onclick = async () => {
-    const data = $('log-text').value || log.text(), filename = `mystery-room-log-${new Date().toISOString().slice(0, 16).replace(/\D/g, '-')}.txt`;
-    try {
-      if (saver) { const d = await Promise.race([saver, new Promise(r => setTimeout(r, 3000, null))]); if (!d) throw new Error('saving is not available here'); await d.save({ filename, data }); said(`Saved as ${filename}.`); return; }
-      const a = el('a', { href: 'data:text/plain;charset=utf-8,' + encodeURIComponent(data), download: filename }); document.body.append(a); a.click(); a.remove(); said(`Sent to your downloads as ${filename}.`);
-    } catch (e) { log('log not saved', e); said('The file wasn\u2019t saved. Use Copy it all instead.'); }
-  };
-  { const g = view.gl, x = g.getExtension('WEBGL_debug_renderer_info'); log('device', { browser: navigator.userAgent, screen: `${screen.width}x${screen.height}`, sharp: devicePixelRatio, graphics: g.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : g.RENDERER), version: g.getParameter(g.VERSION) }); }
+  const openLog = wireLog('mystery-room');
+  logDevice(view.gl);
   canvas.addEventListener('webglcontextlost', () => log('ERROR the graphics chip dropped the game'));
   // ── VR ──
   const vrButtons = [$('enter-vr'), $('hud-vr')];
   const setUpVR = async () => {
-    // Pages shown inside another site need that site's permission to use a headset.
-    const barred = document.featurePolicy?.allowsFeature && !document.featurePolicy.allowsFeature('xr-spatial-tracking'), quest = /OculusBrowser|Quest/i.test(navigator.userAgent); let can = false;
-    log('page', { address: location.origin, kind: location.protocol, insideAnotherSite: window.top !== window, secure: isSecureContext, hasXR: !!navigator.xr, xrAllowedHere: document.featurePolicy?.allowsFeature ? !barred : 'unknown', fullscreenAllowed: document.fullscreenEnabled });
-    try { can = !!(await navigator.xr?.isSessionSupported('immersive-vr')); log('headset available', can); } catch (e) { log('ERROR asking for a headset', e); }
-    if (barred) can = false;
-    if (!can) { if (barred || quest) { vrNote(barred ? 'On a Quest headset? This page can\u2019t start VR. Open the game at its own web address instead.' : 'VR isn\u2019t available in this browser right now.'); } return; }
+    if (!await headsetReady()) return;
     vr = makeVR({ view, room, game: {
       open: s => { if (ended) return; if (s < 0 || room.focus(s)) openPanel(s); }, close: closePanel, ended: () => ended, panel: () => panel, seen: s => seen.has(s) || s < room.stage && s < 5,
       source: () => !$('end').hidden ? $('end') : $('panel').hidden ? null : $('panel'),
-      tone: () => tone, failed: vrFailed, tick: now => { ticking(now); paintNext(); }, left: () => { while (waiting.length) paintNext(); before = performance.now(); slow = 0; if (panel !== null && panel >= 0) room.focus(panel); vrButtons.forEach(b => { b.disabled = false; }); },
+      tone: () => tone, failed: vrFailed, tick: now => { ticking(now); paintNext(); }, left: () => { while (waiting.length) paintNext(); before = performance.now(); if (panel !== null && panel >= 0) room.focus(panel); vrButtons.forEach(b => { b.disabled = false; }); },
     } });
     try { await vr.prepare(); log('ready for VR'); } catch (e) { vrFailed(e); return; }
     vrButtons.forEach(b => { b.hidden = false; b.onclick = goVR; });
   };
-  const vrNote = (t, bad) => { $('vr-said').textContent = t; $('vr-note').hidden = !t; $('note-log').hidden = !bad; };
-  const vrFailed = e => { console.error(e); log('VR FAILED', e); const framed = window.top !== window, file = !/^https?:$/.test(location.protocol); vrNote(`VR didn\u2019t start. ${file ? 'You opened the game as a downloaded file, and the headset only seems to allow VR on pages with a web address (https).' : framed ? 'This page sits inside another site, which can stop a headset from opening it. The game needs its own web address.' : 'Check that the headset is awake and that this site is allowed to use VR, then try again.'} (Reason: ${e?.name || 'Error'}${e?.message ? ', ' + String(e.message).slice(0, 160) : ''})`, true); };
   // The room only opens once the headset has said yes, so a failure is never mistaken for the flat game.
   const goVR = async () => {
     log('Play in VR pressed', { recentPress: navigator.userActivation?.isActive }); vrButtons.forEach(b => { b.disabled = true; }); vrNote('Starting VR. If the headset asks for permission, choose Allow.'); sound.start();
@@ -264,15 +243,12 @@ async function start(saved) {
   if (!SIMPLE) log('lighting the room');
   await view.prepare(room.frame(0, 0, 0, innerWidth / innerHeight, 1, 1).parts); document.body.classList.add('lit');
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); save(); setTimeout(() => PHONE ? phone.lighter() : location.reload(), 300); });
-  let before = performance.now(), lastTick = 0, scale = Math.min(devicePixelRatio || 1, PHONE ? (phone.level ? 1 : 1.5) : 2), slow = 0;
+  const pace = makePace(view); let before = performance.now(), lastTick = 0;
   const ticking = now => { if (room.stage > 3 && playing && !ended && now - lastTick > 1000) { lastTick = now; sound.play('tick'); } };
   const frame = now => {
     if (vr?.on) { before = now; requestAnimationFrame(frame); return; }
     const gap = now - before, dt = Math.min(.1, gap / 1000), w = innerWidth, h = innerHeight; before = now;
-    // On machines that can't keep up, drop resolution first, then effects. Long gaps are a hidden tab, not a slow one.
-    if (gap < 250 && !document.hidden) slow = gap > 28 ? slow + 1 : Math.max(0, slow - 2);
-    if (slow > 40) { slow = 0; if (scale > 1) scale = Math.max(1, scale * .8); else if (view.quality > 0) view.quality--; else scale = Math.max(.6, scale * .85); }
-    const W = Math.round(w * scale), H = Math.round(h * scale); if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+    const scale = pace(gap), W = Math.round(w * scale), H = Math.round(h * scale); if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
     if (!playing && !calm) room.look(Math.cos(now / 4200) * .00055, 0);
     const turn = (keys.has('ArrowRight') || keys.has('e') ? 1 : 0) - (keys.has('ArrowLeft') || keys.has('q') ? 1 : 0); if (turn) room.look(turn * dt * 1.7, 0);
     const f = (keys.has('w') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('s') || keys.has('ArrowDown') ? 1 : 0), s = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0);

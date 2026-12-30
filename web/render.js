@@ -74,15 +74,17 @@ function makeRenderer(canvas, mesh, partCount) {
   };
 
   const paint = (u, parts, ok) => { for (let i = 0; i < partCount; i++) { const o = i * 20; if (!parts[o + 17] || !ok(i, o)) continue; gl.uniformMatrix4fv(u.model, false, parts, o, 16); if (u.glow) gl.uniform1f(u.glow, parts[o + 16]); gl.drawArrays(gl.TRIANGLES, mesh.ranges[i * 2], mesh.ranges[i * 2 + 1]); } };
-  const solid = i => i < GLASS;
+  const solid = i => i !== GLASS && i !== WATER;
+  // Flames, smoke and spray, for trainings that have them (web/fire/fx.js).
+  const fx = typeof makeFx === 'function' ? makeFx(gl, 'HDR') : null, fxVR = fx && navigator.xr ? makeFx(gl, 'FAST') : null; let blaze = null;
   let probeOn = 0;
-  const lights = (u, parts) => { for (const n in mats) if (u[n]) gl.uniformMatrix4fv(u[n], false, mats[n]); gl.uniform1f(u.screen, parts[216]); gl.uniform1f(u.doorway, Math.max(0, 1 - parts[20])); gl.uniform1f(u.probeOn, probeOn); };
+  const lights = (u, parts) => { for (const n in mats) if (u[n]) gl.uniformMatrix4fv(u[n], false, mats[n]); gl.uniform1f(u.screen, parts[216]); gl.uniform1f(u.doorway, Math.max(0, 1 - parts[20])); gl.uniform1f(u.probeOn, probeOn); if (blaze) { gl.uniform4f(u.fire, ...blaze.at, blaze.power); gl.uniform3f(u.fireC, ...blaze.colour); } };
   const facing = (e, f, near, far) => { const a = (far + near) / (far - near), b = -2 * far * near / (far - near), d = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2], r = Rt[f], u = Up[f], v = F[f]; return new Float32Array([r[0], u[0], a * v[0], v[0], r[1], u[1], a * v[1], v[1], r[2], u[2], a * v[2], v[2], -d(r, e), -d(u, e), -a * d(v, e) + b, -d(v, e)]); };
   const castShadows = parts => { const u = use(P.depth); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 3); [['sunM', 0], ['lampM', 1], ['skyM', 2]].forEach(([m, k]) => { gl.bindFramebuffer(gl.FRAMEBUFFER, maps[k].f); gl.viewport(0, 0, maps[k].n, maps[k].n); gl.clear(gl.DEPTH_BUFFER_BIT); gl.uniformMatrix4fv(u.vp, false, mats[m]); paint(u, parts, (i, o) => parts[o + 18] > 0); }); gl.disable(gl.POLYGON_OFFSET_FILL); };
   // Looks out from some probes. After the last one, the new light replaces the old, which the next round then bounces again.
   let cursor = 0, rounds = 0;
   const bake = (parts, count) => {
-    const u = use(P.probe); gl.bindFramebuffer(gl.FRAMEBUFFER, atlasF); gl.enable(gl.SCISSOR_TEST); lights(u, parts); gl.clearColor(0, 0, 0, 1);
+    const u = use(P.probe); gl.bindFramebuffer(gl.FRAMEBUFFER, atlasF); gl.enable(gl.SCISSOR_TEST); lights(u, parts); gl.uniform4f(u.fire, 0, 0, 0, 0); gl.clearColor(0, 0, 0, 1);
     for (; count-- && cursor < PROBES; cursor++) {
       const x = cursor % GX, z = (cursor / GX | 0) % GZ, y = cursor / (GX * GZ) | 0, e = [-3.7 + 7.4 * x / (GX - 1), .35 + 2.35 * y / (GY - 1), -2.9 + 5.8 * z / (GZ - 1)]; gl.uniform3fv(u.eye, e);
       for (let f = 0; f < 6; f++) { const a = (x * 6 + f) * TILE, b = (y * GZ + z) * TILE; gl.viewport(a, b, TILE, TILE); gl.scissor(a, b, TILE, TILE); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.uniformMatrix4fv(u.vp, false, facing(e, f, .04, 20)); paint(u, parts, i => solid(i) && !LIT.includes(i)); }
@@ -94,7 +96,7 @@ function makeRenderer(canvas, mesh, partCount) {
   };
   // One piece at a time: headsets spread these over several frames.
   function* reflections(parts) {
-    for (let f = 0; f < 6; f++) { const u = use(P.cube), e = [0, 1.4, .5]; lights(u, parts); gl.uniform3fv(u.eye, e); gl.uniform2f(u.size, FACE, FACE); gl.bindFramebuffer(gl.FRAMEBUFFER, cubeF); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, cubeZ); gl.viewport(0, 0, FACE, FACE); gl.clearColor(0, 0, 0, 1);
+    for (let f = 0; f < 6; f++) { const u = use(P.cube), e = [0, 1.4, .5]; lights(u, parts); gl.uniform4f(u.fire, 0, 0, 0, 0); gl.uniform3fv(u.eye, e); gl.uniform2f(u.size, FACE, FACE); gl.bindFramebuffer(gl.FRAMEBUFFER, cubeF); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, cubeZ); gl.viewport(0, 0, FACE, FACE); gl.clearColor(0, 0, 0, 1);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_CUBE_MAP_POSITIVE_X + f, seen, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.uniformMatrix4fv(u.vp, false, facing(e, f, .04, 20)); paint(u, parts, solid); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, null); yield; }
     bind(11, gl.TEXTURE_CUBE_MAP, seen); gl.generateMipmap(gl.TEXTURE_CUBE_MAP); bind(11, gl.TEXTURE_CUBE_MAP, env); yield;
     for (let l = 0; l < 6; l++) { bind(11, gl.TEXTURE_CUBE_MAP, seen); const s = use(P.pre); gl.uniform1i(s.src, 11); gl.bindFramebuffer(gl.FRAMEBUFFER, cubeF); for (let f = 0; f < 6; f++) { gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_CUBE_MAP_POSITIVE_X + f, env, l); gl.viewport(0, 0, FACE >> l, FACE >> l); gl.uniform1i(s.face, f); gl.uniform1f(s.rough, l / 5); full(); } bind(11, gl.TEXTURE_CUBE_MAP, env); gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAX_LEVEL, 5); yield; }
@@ -146,6 +148,7 @@ function makeRenderer(canvas, mesh, partCount) {
         gl.depthFunc(gl.LEQUAL); gl.depthMask(false); paint(u, parts, solid);
         gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); paint(u, parts, i => i === WATER); paint(u, parts, i => i === GLASS);
         const d = use(P.dust); gl.uniformMatrix4fv(d.vp, false, v.vp); gl.uniformMatrix4fv(d.sunM, false, mats.sunM); gl.uniform1f(d.tick, time); gl.uniform1f(d.tall, v.tall); gl.bindVertexArray(none); gl.drawArrays(gl.POINTS, 0, 500);
+        if (fxVR) fxVR.draw(v.vp, time);
         gl.disable(gl.DEPTH_TEST); const k = use(q.ui); gl.uniformMatrix4fv(k.vp, false, v.vp); gl.bindVertexArray(q.vao); gl.drawArrays(gl.TRIANGLES, 0, ui.length / 10);
         gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.depthMask(true); gl.depthFunc(gl.LESS);
         // Hands come last, so they stay in front of the panel, but behind anything in the room that hides them.
@@ -156,6 +159,7 @@ function makeRenderer(canvas, mesh, partCount) {
       }
     },
     gl,
+    effects(V, light) { blaze = light; for (const f of [fx, fxVR]) f?.set(V); },
     get quality() { return quality; }, set quality(q) { quality = Math.max(0, Math.min(2, q)); },
     setPicture(layer, el) { bind(0, gl.TEXTURE_2D_ARRAY, pics); gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer, PICTURE_SIZE, PICTURE_SIZE, 1, gl.RGBA, gl.UNSIGNED_BYTE, el); },
     finishPictures() { bind(0, gl.TEXTURE_2D_ARRAY, pics); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); },
@@ -180,6 +184,7 @@ function makeRenderer(canvas, mesh, partCount) {
       resolve(); bind(14, gl.TEXTURE_2D, T.scene); gl.bindFramebuffer(gl.FRAMEBUFFER, T.big);
       paint(u, parts, i => i === WATER); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); paint(u, parts, i => i === GLASS);
       if (quality > 0) { const d = use(P.dust); gl.uniformMatrix4fv(d.vp, false, vp); gl.uniformMatrix4fv(d.sunM, false, mats.sunM); gl.uniform1f(d.tick, time); gl.uniform1f(d.tall, h / tan1); gl.bindVertexArray(none); gl.drawArrays(gl.POINTS, 0, 900); gl.bindVertexArray(room); }
+      if (fx) { fx.draw(vp, time); gl.bindVertexArray(room); }
       gl.depthMask(true); gl.disable(gl.BLEND); bind(14, gl.TEXTURE_2D, null); resolve();
       const B = T.bloom; { const d = use(P.down); let from = T.scene, fw = w, fh = h; B.forEach((b, i) => { bind(15, gl.TEXTURE_2D, from); gl.uniform2f(d.px, 1 / fw, 1 / fh); gl.uniform1f(d.first, i ? 0 : 1); gl.bindFramebuffer(gl.FRAMEBUFFER, b.f); gl.viewport(0, 0, b.w, b.h); full(); from = b.t; fw = b.w; fh = b.h; }); }
       { const d = use(P.up); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.SRC_ALPHA); for (let i = B.length - 1; i > 0; i--) { bind(15, gl.TEXTURE_2D, B[i].t); gl.uniform2f(d.px, 1 / B[i].w, 1 / B[i].h); gl.bindFramebuffer(gl.FRAMEBUFFER, B[i - 1].f); gl.viewport(0, 0, B[i - 1].w, B[i - 1].h); full(); } gl.disable(gl.BLEND); }

@@ -14,7 +14,7 @@ const log = (() => {
   addEventListener('error', e => add('ERROR on the page', e.error || e.message)); addEventListener('unhandledrejection', e => add('ERROR not handled', e.reason));
   document.addEventListener('visibilitychange', () => add('page is ' + document.visibilityState)); addEventListener('pagehide', () => add('page closed'));
   return Object.assign(add, {
-    text: () => `The Last Objective of the Year, log\n${kept ? '' : 'This browser did not let the log be stored, so only this visit is here.\n'}` + runs.map((r, i) => `\n=== Visit ${i + 1} of ${runs.length}, ${r.at}${r === run ? ' (this one)' : ''} ===\n${(r.lines || []).join('\n')}\n`).join(''),
+    text: () => `${document.title}, log\n${kept ? '' : 'This browser did not let the log be stored, so only this visit is here.\n'}` + runs.map((r, i) => `\n=== Visit ${i + 1} of ${runs.length}, ${r.at}${r === run ? ' (this one)' : ''} ===\n${(r.lines || []).join('\n')}\n`).join(''),
     clear() { runs = [run]; run.lines.length = 0; add('log cleared'); },
   });
 })();

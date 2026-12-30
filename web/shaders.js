@@ -83,7 +83,7 @@ vec3 bounce(vec3 q, vec3 N){ vec3 k=clamp((q-GLO)/(GHI-GLO),0.,1.); k=(k*(GN-1.)
 // The surface shader. MAIN is what the player sees; MIRROR, CUBE and PROBE are simpler views used for reflections and bounced light.
 const G_FRAG = mode => G_HEAD + `#define ${mode}\n` + G_LIGHT + `
 in vec3 vp3, vc; centroid in vec3 vn; in vec2 vt; flat in float vm; out vec4 o;
-uniform vec3 eye; uniform vec2 size; uniform float glow, doorway, screen, mirrorOn, probeOn; uniform mat4 vp;
+uniform vec3 eye, fireC; uniform vec4 fire; uniform vec2 size; uniform float glow, doorway, screen, mirrorOn, probeOn; uniform mat4 vp;
 uniform sampler2DArray pics, surfA, surfB; uniform samplerCube env; uniform sampler2D mirror, occl, behind;
 #ifdef FAST
 ${G_FILM}
@@ -163,6 +163,7 @@ void main(){ float jitter=1.;
   Li=vec3(-3.68,1.05,2.08)-vp3; d2=dot(Li,Li); if(d2<6.){ Li/=sqrt(d2); ADD(vec3(1.,.66,.34)*.42/(d2+.02)*smoothstep(.12,.5,Li.y)*smoothstep(6.,3.,d2),Li) }
   if(screen>.01){ Li=vec3(2.6,1.7,-2.95)-vp3; d2=dot(Li,Li); Li/=sqrt(d2); ADD(vec3(.42,.95,.9)*screen*.8*max(-Li.z,0.)/(d2+.4),Li) }
   if(doorway>.01){ Li=vec3(0.,1.4,-3.5)-vp3; d2=dot(Li,Li); Li/=sqrt(d2); ADD(vec3(1.,.74,.42)*doorway*7./(d2+.6),Li) }
+  if(fire.w>.01){ Li=fire.xyz-vp3; d2=dot(Li,Li); Li/=sqrt(d2); ADD(fireC*fire.w*4.5/(d2+.3),Li) }
   vec3 amb=bounce(vp3+N*.25,N)*probeOn*1.25+vec3(.05,.05,.06); if(vp3.z<-3.27) amb=vec3(1.2,.86,.52)*(.25+doorway);
 #ifdef PROBE
   o=vec4(min(a*mix(dif+amb,(dif+amb)*.6,metal),vec3(60.)),1.); return;

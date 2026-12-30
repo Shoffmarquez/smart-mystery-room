@@ -1,12 +1,20 @@
 {
   "title": "Trainings you play",
-  "intro": "Short 3D games that teach one useful thing about work. Each one asks a few questions first, then becomes a story about your kind of job.",
+  "intro": "Short 3D games that teach one useful thing about work. Each one asks a few questions first, then fits itself to your kind of job.",
   "trainings": [
     {
       "folder": "smart-objectives",
       "name": "SMART objectives",
       "about": "You're locked in the office just before the party, and the smart lock only opens for smart objectives. Five puzzles turn a vague goal into one a team can deliver. Then you write one for your own job.",
       "facts": ["10 to 15 minutes", "Computer, phone or Meta Quest", "10 stories for executives, operations and service teams"]
+    },
+    {
+      "folder": "fire-extinguisher",
+      "engine": "fire",
+      "rules": "uae.js",
+      "name": "Fire extinguishers",
+      "about": "Six fires and a rack of extinguishers. Work out what is burning, choose the right type, then pull the pin, aim, squeeze and sweep by hand. One of the six is a fire you should walk away from.",
+      "facts": ["About 10 minutes", "Computer, phone or Meta Quest", "UAE fire classes and emergency number"]
     }
   ]
 }

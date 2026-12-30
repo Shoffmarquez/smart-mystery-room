@@ -1,0 +1,100 @@
+namespace smart_room
+
+/// Plays one fire: `aim` says where to point at each moment.
+fn practise(fire: u32, tool: u32, grade_: u32, width: f32, high: f32) -> Drill {
+    let d = new_drill()
+    assert set_rule(mut d, fire, tool, grade_)
+    assert start_fire(mut d, fire)
+    relight(mut d)
+    assert take(mut d, tool)
+    assert pull_pin(mut d)
+    let t: f32 = 0.0
+    for _i in 0..1300u32 {
+        if d.phase == FIGHTING {
+            // Back and forth about once every two seconds.
+            let x = std.f32.sin(t * 3.2) * base(fire, 0) * width
+            let e: [f32; 3] = [0.0, 1.6, -0.75]
+            grip(mut d, e, [x - e[0], base(fire, 1) + high - e[1], base(fire, 2) - e[2]], true)
+            drill_step(mut d, 0.0166)
+            t += 0.0166
+        }
+    }
+    d
+}
+
+test "sweeping the base with the right extinguisher puts every fire out with some to spare" {
+    for f in 0..5u32 {
+        let d = practise(f, 0, BEST, 1.0, 0.0)
+        assert d.phase == OUT
+        assert d.charge > 0.12
+        assert d.sweeps > 3
+        assert points(d, 0) > 75
+        assert practise(f, 0, WORKS, 1.0, 0.0).phase == OUT
+    }
+}
+
+test "holding still or aiming at the flames does not" {
+    for f in 0..5u32 {
+        assert practise(f, 0, BEST, 0.0, 0.0).reason == EMPTY
+        assert practise(f, 0, BEST, 1.0, 0.5).reason == EMPTY
+    }
+}
+
+test "a useless extinguisher runs empty and a dangerous one flares up" {
+    for f in 0..5u32 {
+        assert practise(f, 1, USELESS, 1.0, 0.0).reason == EMPTY
+        let d = practise(f, 2, DANGEROUS, 1.0, 0.0)
+        assert d.phase == FAILED && d.reason == FLARED
+        assert points(d, 0) == 0
+    }
+}
+
+test "putting out a gas flame ends in an explosion, and leaving is worth full marks" {
+    assert practise(5, 2, BEST, 1.0, 0.0).reason == GAS
+    let d = new_drill()
+    assert start_fire(mut d, 5)
+    walk_out(mut d)
+    assert points(d, 0) == 100
+    assert start_fire(mut d, 0)
+    walk_out(mut d)
+    assert points(d, 0) == 0
+}
+
+test "the steps only work in order" {
+    let d = new_drill()
+    assert start_fire(mut d, 0)
+    assert !take(mut d, 0)
+    assert !pull_pin(mut d)
+    relight(mut d)
+    assert !pull_pin(mut d)
+    assert !take(mut d, 9)
+    assert take(mut d, 0)
+    assert !take(mut d, 1)
+    // Squeezing with the pin still in does nothing.
+    grip(mut d, [0.0, 1.6, -0.75], [0.0, -0.5, 1.0], true)
+    drill_step(mut d, 0.05)
+    assert d.charge == 1.0
+    assert pull_pin(mut d)
+    assert !pull_pin(mut d)
+}
+
+test "nobody starts inside something, and there is room at every spot" {
+    let d = new_drill()
+    assert !blocked(d.g, d.g.x, d.g.z)
+    for s in 0..16u32 { if s != 8 { let v = drill_view(s); assert !blocked(d.g, v[0], v[2]) } }
+    assert blocked(d.g, 0.0, 2.1)
+    assert blocked(d.g, 3.8, -1.0)
+}
+
+test "one set rises at a time" {
+    let d = new_drill()
+    assert start_fire(mut d, 0)
+    for _i in 0..100u32 { drill_step(mut d, 0.03) }
+    assert d.rise[0] == 1.0
+    assert drill_open(d, 6)
+    assert start_fire(mut d, 1)
+    for _i in 0..60u32 {
+        drill_step(mut d, 0.03)
+        assert d.rise[0] < 0.02 || d.rise[1] < 0.02
+    }
+}

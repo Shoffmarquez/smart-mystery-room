@@ -6,13 +6,13 @@ function makePlainRenderer(canvas, mesh, partCount) {
   const make = (v, f) => {
     const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const k = gl.createShader(t); gl.shaderSource(k, s); gl.compileShader(k); gl.attachShader(p, k); }
     gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(p) + gl.getAttachedShaders(p).map(k => gl.getShaderInfoLog(k)).join('\n'));
-    const u = { p }; for (const n of ['vp', 'model', 'eye', 'glow', 'pics', 'wood']) u[n] = gl.getUniformLocation(p, n); return u;
+    const u = { p }; for (const n of ['vp', 'model', 'eye', 'glow', 'pics', 'wood', 'fire', 'fireC']) u[n] = gl.getUniformLocation(p, n); return u;
   };
   const room = make(`#version 300 es
 layout(location=0) in vec3 p; layout(location=1) in vec3 n; layout(location=2) in vec3 c; layout(location=3) in vec2 t; layout(location=4) in float m;
 uniform mat4 vp, model; out vec3 at, normal, tint; out vec2 uv; flat out float kind;
 void main(){ vec4 w=model*vec4(p,1.); at=w.xyz; normal=mat3(model)*n; tint=c; uv=t; kind=m; gl_Position=vp*w; }`, `#version 300 es
-precision highp float; in vec3 at, normal, tint; in vec2 uv; flat in float kind; out vec4 o; uniform vec3 eye; uniform float glow; uniform sampler2D pics, wood;
+precision highp float; in vec3 at, normal, tint; in vec2 uv; flat in float kind; out vec4 o; uniform vec3 eye, fireC; uniform vec4 fire; uniform float glow; uniform sampler2D pics, wood;
 ${G_FILM}
 vec3 picture(float l){ vec2 k=clamp(uv,.012,.988); vec3 c=texture(pics,(vec2(mod(l,4.),floor(l/4.))+k)*.25).rgb; return c*c; }
 void show(vec3 c, float a){ o=vec4(srgb(film(c))*a,a); }
@@ -42,6 +42,7 @@ void main(){
   // Sunshine through the window, worked out straight from the window's shape.
   const vec3 S=vec3(-.7604,.5343,.3699); float k=(at.x+3.95)/.7604; vec3 h=at+S*k; vec2 f=vec2(abs(h.y-1.75)-.64,abs(h.z-1.5)-.68), bar=abs(vec2(h.y-1.95,h.z-1.5));
   if(at.x>-3.9) light+=vec3(1.,.72,.45)*2.*max(dot(N,S),0.)*(1.-smoothstep(-.04,.02,max(f.x,f.y)))*smoothstep(.02,.05,min(bar.x,bar.y));
+  if(fire.w>.01){ vec3 F=fire.xyz-at; float f2=dot(F,F); light+=fireC*fire.w*1.5*max(dot(N,F/sqrt(f2))*.8+.2,0.)/(f2+.3); }
   if(at.z<-3.27) light=vec3(1.7,1.25,.8);
   light*=mix(.68,1.,smoothstep(0.,.45,min(min(4.-abs(at.x),3.2-abs(at.z)),min(3.-at.y,at.y+(an.y>.6?1.:.12)))+.1));
   vec3 H=normalize(L+V); float hot=pow(max(dot(N,H),0.),40.);
@@ -54,7 +55,8 @@ void main(){ vec3 w=(model*vec4(p,1.)).xyz, L=vec3(0.,2.9,.1); high=w.y; kind=m;
 precision highp float; in float high; flat in float kind; out vec4 o;
 void main(){ float m=floor(kind+.5); if(high>2.25||m==3.||m==6.||m==7.||m==29.||m==30.||m==31.) discard; o=vec4(0.,0.,0.,.2); }`);
 
-  gl.bindVertexArray(gl.createVertexArray()); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, mesh.verts, gl.STATIC_DRAW);
+  const fx = typeof makeFx === 'function' ? makeFx(gl, 'PLAIN') : null, mainShape = gl.createVertexArray(); let blaze = null;
+  gl.bindVertexArray(mainShape); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, mesh.verts, gl.STATIC_DRAW);
   [[3, 0], [3, 3], [3, 6], [2, 9], [1, 11]].forEach(([n, at], i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 48, at * 4); });
   // All the room's pictures share one sheet, four by four.
   const S = PICTURE_SIZE, sheet = (unit, wrap) => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap); return t; };
@@ -65,19 +67,20 @@ void main(){ float m=floor(kind+.5); if(high>2.25||m==3.||m==6.||m==7.||m==29.||
   gl.useProgram(room.p); gl.uniform1i(room.pics, 0); gl.uniform1i(room.wood, 1); gl.enable(gl.DEPTH_TEST);
 
   const paint = (u, parts, ok) => { for (let i = 0; i < partCount; i++) { const o = i * 20; if (!parts[o + 17] || !ok(i, o)) continue; gl.uniformMatrix4fv(u.model, false, parts, o, 16); if (u.glow) gl.uniform1f(u.glow, parts[o + 16]); gl.drawArrays(gl.TRIANGLES, mesh.ranges[i * 2], mesh.ranges[i * 2 + 1]); } };
-  const GLASS = 25, WATER = 26; let drawn = false;
+  const GLASS = 25, WATER = 26, solid = i => i !== GLASS && i !== WATER; let drawn = false;
   return {
     gl, quality: 0, thrifty() {},
     setPicture(layer, el) { gl.activeTexture(gl.TEXTURE0); gl.texSubImage2D(gl.TEXTURE_2D, 0, layer % 4 * S, (layer >> 2) * S, gl.RGBA, gl.UNSIGNED_BYTE, el); },
     finishPictures() { gl.activeTexture(gl.TEXTURE0); gl.generateMipmap(gl.TEXTURE_2D); },
     async prepare() {},
-    draw(cam, parts, w, h) {
+    effects(V, light) { blaze = light; fx?.set(V); },
+    draw(cam, parts, w, h, time) {
       if (!drawn) log('drawing the room for the first time', { size: `${w}x${h}` });
       const vp = cam.subarray(0, 16); gl.viewport(0, 0, w, h); gl.clearColor(.5, .42, .3, 1); gl.disable(gl.BLEND); gl.depthMask(true); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
-      gl.useProgram(room.p); gl.uniformMatrix4fv(room.vp, false, vp); gl.uniform3fv(room.eye, cam.subarray(16, 19)); paint(room, parts, i => i < GLASS);
+      gl.useProgram(room.p); gl.uniformMatrix4fv(room.vp, false, vp); gl.uniform3fv(room.eye, cam.subarray(16, 19)); if (blaze) { gl.uniform4f(room.fire, ...blaze.at, blaze.power); gl.uniform3f(room.fireC, ...blaze.colour); } paint(room, parts, solid);
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
-      if (shade) { gl.enable(gl.STENCIL_TEST); gl.stencilFunc(gl.EQUAL, 0, 255); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR); gl.useProgram(shade.p); gl.uniformMatrix4fv(shade.vp, false, vp); paint(shade, parts, (i, o) => i < GLASS && parts[o + 18] > 0); gl.disable(gl.STENCIL_TEST); gl.useProgram(room.p); }
-      paint(room, parts, i => i === WATER); paint(room, parts, i => i === GLASS); gl.depthMask(true); gl.disable(gl.BLEND);
+      if (shade) { gl.enable(gl.STENCIL_TEST); gl.stencilFunc(gl.EQUAL, 0, 255); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR); gl.useProgram(shade.p); gl.uniformMatrix4fv(shade.vp, false, vp); paint(shade, parts, (i, o) => solid(i) && parts[o + 18] > 0); gl.disable(gl.STENCIL_TEST); gl.useProgram(room.p); }
+      paint(room, parts, i => i === WATER); paint(room, parts, i => i === GLASS); if (fx) { fx.draw(vp, time); gl.bindVertexArray(mainShape); } gl.depthMask(true); gl.disable(gl.BLEND);
       if (!drawn) { drawn = true; log('step 6: first picture of the room drawn', { size: `${w}x${h}`, problem: gl.getError() }); }
     },
   };

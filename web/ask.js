@@ -1,6 +1,5 @@
 // The questions before the game. Their answers pick a scenario and tailor it. They stay on this device.
 const ANSWERS = 'smart-room-answers', SAVE = 'smart-room-1';
-const kept = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, keep = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
 // What to play without asking: a link such as ?case=factory, then earlier answers, then a game saved before there were questions.
 function knownAnswers() {

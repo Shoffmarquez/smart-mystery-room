@@ -213,6 +213,7 @@ fn hits(x: f32, z: f32, x0: f32, z0: f32, x1: f32, z1: f32) -> bool {
 
 pub fn blocked(g: Game, x: f32, z: f32) -> bool {
     if x < -4.0 + RADIUS || x > 4.0 - RADIUS || z < -3.2 + RADIUS || z > 3.2 - RADIUS { return true }
+    if g.theme == DRILL { return hall_blocked(x, z) }
     for i in 0..8u64 {
         if hits(x, z, SOLIDS[i * 4], SOLIDS[i * 4 + 1], SOLIDS[i * 4 + 2], SOLIDS[i * 4 + 3]) { return true }
     }

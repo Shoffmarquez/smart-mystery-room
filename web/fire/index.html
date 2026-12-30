@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fire extinguishers, a practice hall</title>
+<meta name="description" content="A 3D game that teaches fire classes, extinguisher types and the PASS method with UAE rules. Works on a computer, a phone and in VR.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@500;600;700;800&family=Patrick+Hand&display=swap">
+<style>/*CSS*/</style>
+</head>
+<body>
+<canvas id="scene" tabindex="0" aria-label="The practice hall, in 3D. While you spray, the arrow keys aim and the space bar squeezes."></canvas>
+<div id="dots"></div>
+<header id="hud"><div id="letters" role="group" aria-label="The four steps of PASS"></div><p id="goal" role="status"></p><nav><button type="button" id="notebook">Field guide</button><button type="button" id="hud-vr" hidden>VR</button><button type="button" id="music" aria-pressed="true">Music on</button><button type="button" id="mute" aria-pressed="true">Sound on</button><button type="button" id="hud-log">Log</button></nav></header>
+<p id="help">Drag to look around. Tap the marked fire to look closer. Tap the floor or use W, A, S, D to walk.</p>
+<div id="aim" hidden></div>
+<p id="say" role="status" hidden></p>
+<div id="coach" hidden><div id="meters" hidden><span>Fire</span><i class="hot"><b id="left-fire"></b></i><span>Extinguisher</span><i><b id="left-tank"></b></i><button type="button" id="swap" class="quiet">Put it back</button></div></div>
+<main id="ask" hidden></main>
+<main id="intro">
+  <h1 id="intro-title">Fire extinguishers</h1>
+  <p id="intro-text">Setting up the hall.</p>
+  <p></p>
+  <div class="row"><button type="button" id="enter" disabled>Start the practice</button><button type="button" id="fresh" class="quiet" hidden>Start again</button><button type="button" id="enter-vr" hidden>Play in VR</button><button type="button" id="intro-log" class="quiet">Log</button></div>
+  <p class="small" id="intro-place"></p>
+  <p class="small">About 10 minutes. Works with a mouse, a keyboard or touch. This is practice, not a certificate. Real training puts a real extinguisher in your hands.</p>
+  <div class="row small"><button type="button" id="change" class="quiet">Change my answers</button><a href="../">All trainings</a></div>
+</main>
+<div id="vr-note" hidden><p id="vr-said" role="status"></p><button type="button" id="note-log" hidden>Open the log</button></div>
+<dialog id="log" aria-labelledby="log-title"><h2 id="log-title">Log</h2><p>What the game and the headset did, stored only on this device. It includes your browser and graphics details.</p><textarea id="log-text" readonly rows="12" aria-label="Log text"></textarea><p id="log-said" role="status"></p><div class="row"><button type="button" id="log-save">Save as a file</button><button type="button" id="log-copy">Copy it all</button><button type="button" id="log-clear" class="quiet">Clear</button><button type="button" id="log-close" class="quiet">Close</button></div></dialog>
+<aside id="panel" aria-labelledby="panel-title" hidden><div class="top"><h2 id="panel-title" tabindex="-1"></h2><button type="button" id="close">Step back</button></div><div id="panel-body"></div></aside>
+<section id="end" hidden><div>
+  <h1 id="end-title" tabindex="-1"></h1>
+  <p id="score" class="big"></p>
+  <dl id="mine"></dl>
+  <blockquote><b>Three things to do tomorrow</b><p>Find the extinguisher nearest your desk and read its label.</p><p>Check that its gauge is in the green, its pin is in and its seal is whole.</p><p>Ask who gives the hands-on fire training where you work.</p></blockquote>
+  <div class="row"><button type="button" id="again">Play again</button><button type="button" id="copy" class="quiet">Copy my results</button><button type="button" id="end-change" class="quiet">Change my answers</button></div>
+  <p class="small">This is a practice score, not a fire safety certificate. It teaches the UAE fire classes. Other countries use other letters. <a href="../">All trainings</a></p>
+</div></section>
+<script>window.ROOM_WASM="/*WASM*/";</script>
+<script>/*JS*/</script>
+</body>
+</html>

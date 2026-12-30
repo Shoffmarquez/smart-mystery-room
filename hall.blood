@@ -1,0 +1,482 @@
+/// The simulator hall of the fire extinguisher training: six burning sets on a lift, and a rack of extinguishers.
+namespace smart_room
+
+// 0 hall, 1 exit door, 2 to 7 the sets, 8 nozzle, 9 horn, 22 view, 23 lamp, 25 window panes,
+// then six each of: extinguishers, pins, levers and stowed hoses. Numbers in between stay empty,
+// because the drawing code gives a few of them a meaning.
+pub const HALL_PARTS: u64 = 51
+const BODY: u64 = 27
+const PIN: u64 = 33
+const LEVER: u64 = 39
+const STOWED: u64 = 45
+/// Where the lift is, front to back.
+const BAY: f32 = 2.1
+
+const PIC_PASS: f32 = 0.0
+const PIC_CLASSES: f32 = 1.0
+const PIC_CHART: f32 = 2.0
+const PIC_CARDS: f32 = 3.0
+const PIC_TAGS: f32 = 4.0
+const PIC_EXIT: f32 = 5.0
+const PIC_BAY: f32 = 6.0
+const PIC_BEFORE: f32 = 7.0
+const PIC_SIGNS: f32 = 11.0
+
+fn steel(mut p: Pen) { ink(mut p, 0.70, 0.71, 0.73, BRASS) }
+fn black(mut p: Pen) { ink(mut p, 0.045, 0.045, 0.05, ENAMEL) }
+
+fn hall(mut p: Pen, mut out: [f32]) {
+    shell(mut p, mut out)
+    // Exit sign.
+    ink(mut p, 0.03, 0.10, 0.07, ENAMEL)
+    block(mut p, mut out, 0.0, 2.46, -3.13, 0.98, 0.34, 0.08)
+    ink(mut p, 1.0, 1.0, 1.0, SCREEN + PIC_EXIT)
+    quad(mut p, mut out, [0.0, 2.46, -3.088], [0.46, 0.0, 0.0], [0.0, 0.145, 0.0], [0.0, 0.0, 1.0])
+
+    // The bay: a fireproof back wall with an air hood, and the lift's rim in the floor.
+    ink(mut p, 0.075, 0.08, 0.10, ENAMEL)
+    for i in 0..4u32 { block(mut p, mut out, -0.975 + i.to_f32() * 0.65, 1.12, 3.14, 0.63, 2.2, 0.05) }
+    steel(mut p)
+    block(mut p, mut out, 0.0, 2.24, 3.12, 2.68, 0.05, 0.1)
+    block(mut p, mut out, 0.0, 2.55, 2.55, 2.1, 0.12, 1.1)
+    block(mut p, mut out, 0.0, 2.76, 2.6, 1.2, 0.34, 0.7)
+    ink(mut p, 0.03, 0.03, 0.035, MATTE)
+    quad(mut p, mut out, [0.0, 2.488, 2.55], [0.95, 0.0, 0.0], [0.0, 0.0, 0.46], [0.0, -1.0, 0.0])
+    ink(mut p, 1.0, 1.0, 1.0, PAPER + PIC_BAY)
+    quad(mut p, mut out, [0.0, 1.98, 3.108], [-1.2, 0.0, 0.0], [0.0, 0.17, 0.0], [0.0, 0.0, -1.0])
+    for i in 0..40u32 {
+        // Warning stripes round the lift.
+        let t0 = i.to_f32() / 40.0 * std.f32.TAU
+        let t1 = (i + 1).to_f32() / 40.0 * std.f32.TAU
+        if i % 2 == 0 { ink(mut p, 1.0, 0.70, 0.04, MATTE) } else { ink(mut p, 0.05, 0.05, 0.06, MATTE) }
+        let (s0, c0) = std.f32.sin_cos(t0)
+        let (s1, c1) = std.f32.sin_cos(t1)
+        let n: [f32; 3] = [0.0, 1.0, 0.0]
+        let a: [f32; 3] = [c0 * 0.90, 0.006, BAY + s0 * 0.90]
+        let b: [f32; 3] = [c1 * 0.90, 0.006, BAY + s1 * 0.90]
+        let d: [f32; 3] = [c1 * 1.02, 0.006, BAY + s1 * 1.02]
+        let e: [f32; 3] = [c0 * 1.02, 0.006, BAY + s0 * 1.02]
+        vert(mut p, mut out, a, n, 0.0, 0.0)
+        vert(mut p, mut out, b, n, 1.0, 0.0)
+        vert(mut p, mut out, d, n, 1.0, 1.0)
+        vert(mut p, mut out, a, n, 0.0, 0.0)
+        vert(mut p, mut out, d, n, 1.0, 1.0)
+        vert(mut p, mut out, e, n, 0.0, 1.0)
+    }
+    // Where to stand.
+    ink(mut p, 0.10, 0.62, 0.52, MATTE)
+    rod(mut p, mut out, 1, [0.0, 0.0, -0.75], 0.32, 0.32, 0.008, 40)
+    ink(mut p, 0.96, 0.93, 0.84, MATTE)
+    for i in 0..2u32 { soft(mut p, mut out, [-0.09 + i.to_f32() * 0.18, 0.009, -0.75], [0.10, 0.006, 0.27], 0.003) }
+
+    // The rack.
+    ink(mut p, 0.93, 0.90, 0.82, ENAMEL)
+    block(mut p, mut out, 3.95, 1.22, -0.945, 0.05, 1.42, 2.98)
+    ink(mut p, 0.80, 0.62, 0.38, WOOD)
+    block(mut p, mut out, 3.80, 0.695, -0.945, 0.30, 0.04, 2.98)
+    for i in 0..TOOLS {
+        let at = rack_place(i)
+        steel(mut p)
+        block(mut p, mut out, 3.885, 1.07, at[2], 0.10, 0.03, 0.12)
+        ink(mut p, 1.0, 1.0, 1.0, PAPER + PIC_CARDS)
+        quad_uv(mut p, mut out, [3.922, 1.685, at[2]], [0.0, 0.0, 0.205], [0.0, 0.19, 0.0], [-1.0, 0.0, 0.0], i.to_f32() / 6.0, (i + 1).to_f32() / 6.0)
+    }
+
+    let quarter = std.f32.HALF_PI
+    frame_on_wall(mut p, mut out, -4.0, 1.6, -1.2, quarter, 1.72, 1.10, PIC_PASS)
+    frame_on_wall(mut p, mut out, -2.3, 1.6, -3.2, 0.0, 1.96, 1.14, PIC_CLASSES)
+    frame_on_wall(mut p, mut out, 2.3, 1.6, -3.2, 0.0, 1.96, 1.14, PIC_CHART)
+    frame_on_wall(mut p, mut out, 4.0, 1.55, 1.65, 0.0 - quarter, 0.80, 0.92, PIC_BEFORE)
+    // Alarm bell, a bench and a cone or two, so the hall looks used.
+    ink(mut p, 0.80, 0.06, 0.03, CERAMIC)
+    rod(mut p, mut out, 2, [-0.95, 2.44, -3.19], 0.13, 0.12, 0.06, 32)
+    steel(mut p)
+    rod(mut p, mut out, 2, [-0.95, 2.44, -3.13], 0.03, 0.025, 0.02, 16)
+    ink(mut p, 0.66, 0.37, 0.15, WOOD)
+    block(mut p, mut out, -3.66, 0.44, -1.2, 0.40, 0.05, 1.7)
+    black(mut p)
+    block(mut p, mut out, -3.66, 0.21, -1.9, 0.34, 0.42, 0.05)
+    block(mut p, mut out, -3.66, 0.21, -0.5, 0.34, 0.42, 0.05)
+    ink(mut p, 0.95, 0.60, 0.05, CERAMIC)
+    hard_hat(mut p, mut out, -3.66, 0.465, -1.65)
+    ink(mut p, 0.82, 0.07, 0.04, CERAMIC)
+    hard_hat(mut p, mut out, -3.66, 0.465, -1.25)
+    for i in 0..2u32 {
+        let x: f32 = if i == 0 { -1.55 } else { 1.55 }
+        ink(mut p, 0.90, 0.26, 0.04, ENAMEL)
+        block(mut p, mut out, x, 0.015, 1.35, 0.30, 0.03, 0.30)
+        lathe(mut p, mut out, [x, 0.03, 1.35], [0.11, 0.0, 0.076, 0.18, 0.044, 0.35, 0.024, 0.46, 0.0, 0.465], 32)
+        ink(mut p, 0.94, 0.94, 0.92, ENAMEL)
+        lathe(mut p, mut out, [x, 0.03, 1.35], [0.083, 0.16, 0.065, 0.25], 32)
+    }
+}
+
+/// The round plate every set stands on.
+fn plate(mut p: Pen, mut out: [f32]) {
+    ink(mut p, 0.12, 0.125, 0.145, ENAMEL)
+    rod(mut p, mut out, 1, [0.0, -0.05, 0.0], 0.89, 0.89, 0.062, 56)
+}
+
+fn warning(mut p: Pen, mut out: [f32], x: f32, y: f32, z: f32, size: f32, which: u32) {
+    ink(mut p, 1.0, 1.0, 1.0, PAPER + PIC_SIGNS)
+    let u = which.to_f32() / 6.0
+    quad_uv(mut p, mut out, [x, y, z], [size, 0.0, 0.0], [0.0, size, 0.0], [0.0, 0.0, 1.0], u, u + 1.0 / 6.0)
+}
+
+fn tin(mut p: Pen, mut out: [f32], x: f32, z: f32, r: f32, g: f32, b: f32) {
+    steel(mut p)
+    rod(mut p, mut out, 1, [x, 0.012, z], 0.085, 0.085, 0.19, 28)
+    ink(mut p, r, g, b, ENAMEL)
+    rod(mut p, mut out, 1, [x, 0.05, z], 0.087, 0.087, 0.11, 28)
+}
+
+/// One burning set, facing the player along +z before it is turned round.
+fn burning_set(mut p: Pen, mut out: [f32], which: u64) {
+    origin(mut p, 0.0, 0.0, 0.0, std.f32.PI)
+    plate(mut p, mut out)
+    match which {
+        0 => {
+            // Cardboard, paper and an overfull bin.
+            ink(mut p, 0.52, 0.34, 0.16, WOOD)
+            for i in 0..4u32 { block(mut p, mut out, 0.0, 0.075, -0.34 + i.to_f32() * 0.19, 1.2, 0.022, 0.12) }
+            for i in 0..3u32 { block(mut p, mut out, -0.52 + i.to_f32() * 0.52, 0.035, -0.05, 0.09, 0.055, 0.72) }
+            ink(mut p, 0.72, 0.50, 0.28, MATTE)
+            block(mut p, mut out, -0.30, 0.27, -0.12, 0.50, 0.36, 0.42)
+            block(mut p, mut out, 0.27, 0.24, -0.14, 0.46, 0.30, 0.40)
+            ink(mut p, 0.64, 0.42, 0.22, MATTE)
+            block(mut p, mut out, -0.20, 0.57, -0.16, 0.38, 0.24, 0.34)
+            ink(mut p, 0.86, 0.80, 0.62, MATTE)
+            block(mut p, mut out, -0.30, 0.27, 0.095, 0.07, 0.365, 0.006)
+            block(mut p, mut out, 0.27, 0.24, 0.065, 0.07, 0.305, 0.006)
+            ink(mut p, 0.94, 0.93, 0.90, MATTE)
+            for i in 0..5u32 { block(mut p, mut out, 0.28 + scatter(i) * 0.04, 0.405 + i.to_f32() * 0.022, -0.12, 0.30, 0.02, 0.22) }
+            ink(mut p, 0.10, 0.34, 0.52, ENAMEL)
+            lathe(mut p, mut out, [0.60, 0.012, 0.24], [0.0, 0.004, 0.12, 0.004, 0.155, 0.34, 0.165, 0.345, 0.145, 0.33, 0.11, 0.02], 32)
+            ink(mut p, 0.95, 0.94, 0.90, CERAMIC)
+            for i in 0..6u32 { ball(mut p, mut out, [0.54 + scatter(i + 3) * 0.12, 0.30 + scatter(i + 20) * 0.08, 0.18 + scatter(i + 9) * 0.12], 0.045) }
+        }
+        1 => {
+            // A drip tray of spilled fuel.
+            steel(mut p)
+            block(mut p, mut out, 0.0, 0.03, 0.05, 1.36, 0.03, 0.78)
+            block(mut p, mut out, 0.0, 0.07, 0.43, 1.36, 0.09, 0.03)
+            block(mut p, mut out, 0.0, 0.07, -0.33, 1.36, 0.09, 0.03)
+            block(mut p, mut out, 0.67, 0.07, 0.05, 0.03, 0.09, 0.76)
+            block(mut p, mut out, -0.67, 0.07, 0.05, 0.03, 0.09, 0.76)
+            ink(mut p, 0.30, 0.16, 0.03, CERAMIC)
+            quad(mut p, mut out, [0.0, 0.085, 0.05], [0.655, 0.0, 0.0], [0.0, 0.0, -0.36], [0.0, 1.0, 0.0])
+            // Jerrycan, tipped over, and two tins of thinner.
+            ink(mut p, 0.76, 0.09, 0.04, ENAMEL)
+            soft(mut p, mut out, [-0.25, 0.22, -0.52], [0.46, 0.34, 0.18], 0.03)
+            ink(mut p, 0.60, 0.06, 0.03, ENAMEL)
+            block(mut p, mut out, -0.25, 0.42, -0.52, 0.26, 0.03, 0.03)
+            block(mut p, mut out, -0.36, 0.40, -0.52, 0.03, 0.05, 0.03)
+            block(mut p, mut out, -0.14, 0.40, -0.52, 0.03, 0.05, 0.03)
+            black(mut p)
+            rod(mut p, mut out, 1, [0.01, 0.38, -0.52], 0.03, 0.03, 0.05, 16)
+            tin(mut p, mut out, 0.25, -0.52, 0.12, 0.40, 0.62)
+            tin(mut p, mut out, 0.47, -0.50, 0.86, 0.70, 0.16)
+            warning(mut p, mut out, -0.25, 0.22, -0.428, 0.09, 0)
+        }
+        2 => {
+            // An electrical cabinet, still live.
+            ink(mut p, 0.62, 0.65, 0.68, ENAMEL)
+            block(mut p, mut out, 0.0, 0.87, -0.20, 0.92, 1.70, 0.04)
+            block(mut p, mut out, -0.45, 0.87, -0.04, 0.03, 1.70, 0.32)
+            block(mut p, mut out, 0.45, 0.87, -0.04, 0.03, 1.70, 0.32)
+            block(mut p, mut out, 0.0, 1.71, -0.04, 0.92, 0.03, 0.34)
+            block(mut p, mut out, 0.0, 0.04, -0.04, 0.92, 0.06, 0.34)
+            // Its door stands open.
+            block(mut p, mut out, 0.63, 0.87, 0.10, 0.36, 1.68, 0.03)
+            warning(mut p, mut out, 0.63, 1.30, 0.118, 0.12, 1)
+            for row in 0..4u32 {
+                let y = 0.42 + row.to_f32() * 0.33
+                steel(mut p)
+                block(mut p, mut out, 0.0, y, -0.15, 0.78, 0.035, 0.02)
+                for i in 0..8u32 {
+                    ink(mut p, 0.16, 0.17, 0.19, ENAMEL)
+                    block(mut p, mut out, -0.33 + i.to_f32() * 0.094, y, -0.11, 0.078, 0.16, 0.08)
+                    if (i + row) % 5 == 0 { ink(mut p, 0.85, 0.10, 0.05, CERAMIC) } else { ink(mut p, 0.88, 0.86, 0.80, CERAMIC) }
+                    block(mut p, mut out, -0.33 + i.to_f32() * 0.094, y + 0.02, -0.065, 0.03, 0.055, 0.03)
+                }
+            }
+            for i in 0..6u32 {
+                let q = PARTY[(i % 4).to_u64()]
+                ink(mut p, q[0], q[1], q[2], ENAMEL)
+                let x = -0.30 + i.to_f32() * 0.12
+                strut(mut p, mut out, [x, 0.08, -0.08], [x + (scatter(i) - 0.5) * 0.12, 0.36, -0.10], 0.008)
+                strut(mut p, mut out, [x, 1.68, -0.08], [x + (scatter(i + 5) - 0.5) * 0.1, 1.46, -0.10], 0.008)
+            }
+            ink(mut p, 0.10, 1.0, 0.35, GLOW)
+            for i in 0..3u32 { block(mut p, mut out, -0.12 + i.to_f32() * 0.12, 1.62, -0.165, 0.03, 0.03, 0.02) }
+        }
+        3 => {
+            // A deep fryer with two baskets.
+            steel(mut p)
+            block(mut p, mut out, 0.0, 0.46, -0.05, 1.10, 0.74, 0.66)
+            block(mut p, mut out, 0.0, 1.10, -0.40, 1.10, 0.52, 0.04)
+            block(mut p, mut out, 0.0, 0.865, 0.265, 1.10, 0.07, 0.03)
+            block(mut p, mut out, 0.0, 0.865, -0.365, 1.10, 0.07, 0.03)
+            for i in 0..3u32 { block(mut p, mut out, -0.535 + i.to_f32() * 0.535, 0.865, -0.05, 0.03, 0.07, 0.62) }
+            for i in 0..4u32 {
+                let x: f32 = if i % 2 == 0 { -0.48 } else { 0.48 }
+                rod(mut p, mut out, 1, [x, 0.012, if i < 2 { -0.30 } else { 0.2 }], 0.03, 0.03, 0.09, 12)
+            }
+            ink(mut p, 0.62, 0.36, 0.05, CERAMIC)
+            quad(mut p, mut out, [-0.267, 0.872, -0.05], [0.25, 0.0, 0.0], [0.0, 0.0, -0.30], [0.0, 1.0, 0.0])
+            quad(mut p, mut out, [0.267, 0.872, -0.05], [0.25, 0.0, 0.0], [0.0, 0.0, -0.30], [0.0, 1.0, 0.0])
+            for i in 0..2u32 {
+                let x = -0.267 + i.to_f32() * 0.535
+                black(mut p)
+                rod(mut p, mut out, 2, [x, 0.98, 0.22], 0.016, 0.016, 0.30, 12)
+                block(mut p, mut out, x, 0.60, 0.29, 0.30, 0.16, 0.02)
+                ink(mut p, 0.88, 0.86, 0.80, CERAMIC)
+                rod(mut p, mut out, 2, [x - 0.07, 0.60, 0.30], 0.032, 0.028, 0.03, 20)
+                ink(mut p, 1.0, 0.16, 0.06, GLOW)
+                block(mut p, mut out, x + 0.07, 0.60, 0.303, 0.03, 0.03, 0.01)
+                steel(mut p)
+                for k in 0..5u32 {
+                    block(mut p, mut out, x - 0.14 + k.to_f32() * 0.07, 0.955, 0.02, 0.008, 0.11, 0.008)
+                    block(mut p, mut out, x - 0.14 + k.to_f32() * 0.07, 0.955, -0.22, 0.008, 0.11, 0.008)
+                }
+                block(mut p, mut out, x, 1.01, 0.02, 0.30, 0.01, 0.01)
+                block(mut p, mut out, x, 1.01, -0.22, 0.30, 0.01, 0.01)
+            }
+        }
+        4 => {
+            // A workbench with a heap of magnesium turnings.
+            ink(mut p, 0.10, 0.30, 0.36, ENAMEL)
+            block(mut p, mut out, 0.0, 0.73, -0.05, 1.30, 0.06, 0.70)
+            for i in 0..4u32 { block(mut p, mut out, if i % 2 == 0 { -0.58 } else { 0.58 }, 0.36, if i < 2 { -0.33 } else { 0.22 }, 0.07, 0.70, 0.07) }
+            block(mut p, mut out, 0.0, 0.20, -0.05, 1.18, 0.03, 0.58)
+            steel(mut p)
+            block(mut p, mut out, 0.0, 0.775, 0.0, 1.0, 0.025, 0.52)
+            for i in 0..46u32 {
+                let a = scatter(i) * std.f32.TAU
+                let r = std.f32.sqrt(scatter(i + 60)) * 0.40
+                let x = std.f32.cos(a) * r
+                let z = std.f32.sin(a) * r * 0.45
+                let y = 0.79 + (0.40 - r) * 0.28 * scatter(i + 9)
+                ink(mut p, 0.76, 0.77, 0.80, BRASS)
+                strut(mut p, mut out, [x, y, z], [x + (scatter(i + 11) - 0.5) * 0.16, y + 0.03 + scatter(i + 31) * 0.05, z + (scatter(i + 77) - 0.5) * 0.14], 0.007)
+            }
+            // A vice and a box of offcuts.
+            ink(mut p, 0.12, 0.13, 0.15, ENAMEL)
+            block(mut p, mut out, 0.52, 0.83, -0.24, 0.16, 0.14, 0.16)
+            steel(mut p)
+            rod(mut p, mut out, 0, [0.42, 0.86, -0.24], 0.014, 0.014, 0.28, 12)
+            ink(mut p, 0.72, 0.50, 0.28, MATTE)
+            block(mut p, mut out, -0.28, 0.32, -0.05, 0.42, 0.22, 0.34)
+            warning(mut p, mut out, -0.28, 0.32, 0.123, 0.085, 2)
+        }
+        _ => {
+            // A gas cylinder with a leak at the valve, feeding a small stove.
+            ink(mut p, 0.12, 0.30, 0.56, ENAMEL)
+            lathe(mut p, mut out, [0.0, 0.012, 0.0], [0.0, 0.0, 0.15, 0.0, 0.155, 0.03, 0.165, 0.08, 0.168, 0.12, 0.168, 0.66, 0.155, 0.74, 0.11, 0.80, 0.05, 0.83, 0.0, 0.83], 48)
+            steel(mut p)
+            rod(mut p, mut out, 1, [0.0, 0.83, 0.0], 0.03, 0.026, 0.12, 20)
+            rod(mut p, mut out, 0, [0.0, 0.92, 0.0], 0.02, 0.02, 0.11, 16)
+            ink(mut p, 0.82, 0.07, 0.04, CERAMIC)
+            rod(mut p, mut out, 1, [0.0, 0.96, 0.0], 0.055, 0.055, 0.025, 24)
+            for i in 0..3u32 {
+                let (s, c) = std.f32.sin_cos(i.to_f32() * 2.0944 + 0.5)
+                ink(mut p, 0.12, 0.30, 0.56, ENAMEL)
+                block(mut p, mut out, c * 0.12, 0.90, s * 0.12, 0.03, 0.18, 0.03)
+            }
+            lathe(mut p, mut out, [0.0, 0.98, 0.0], [0.135, 0.0, 0.145, 0.012, 0.135, 0.024, 0.125, 0.012, 0.135, 0.0], 40)
+            black(mut p)
+            strut(mut p, mut out, [0.11, 0.92, 0.0], [0.30, 0.72, 0.06], 0.012)
+            strut(mut p, mut out, [0.30, 0.72, 0.06], [0.46, 0.34, 0.05], 0.012)
+            steel(mut p)
+            block(mut p, mut out, 0.52, 0.27, 0.0, 0.40, 0.12, 0.40)
+            black(mut p)
+            block(mut p, mut out, 0.52, 0.11, 0.0, 0.34, 0.20, 0.34)
+            rod(mut p, mut out, 1, [0.52, 0.33, 0.0], 0.10, 0.09, 0.03, 28)
+            warning(mut p, mut out, 0.0, 0.42, 0.172, 0.10, 0)
+        }
+    }
+    origin(mut p, 0.0, 0.0, 0.0, 0.0)
+}
+
+/// How tall a cylinder is, to its neck, and how wide. The carbon dioxide one is slimmer and taller.
+fn tank(tool: u64) -> [f32; 2] { if tool == 3 { [0.56, 0.068] } else { [0.485, 0.086] } }
+
+/// An extinguisher standing at the origin with its label towards +z.
+fn extinguisher(mut p: Pen, mut out: [f32], tool: u64) {
+    let t = tank(tool)
+    let h = t[0]
+    let r = t[1]
+    ink(mut p, 0.80, 0.035, 0.02, CERAMIC)
+    lathe(mut p, mut out, [0.0, 0.0, 0.0], [0.0, 0.004, r * 0.86, 0.0, r * 0.97, 0.012, r, 0.03, r, h - r * 0.95, r * 0.93, h - r * 0.55, r * 0.70, h - r * 0.2, r * 0.38, h - 0.004, 0.024, h, 0.0, h], 44)
+    black(mut p)
+    lathe(mut p, mut out, [0.0, 0.0, 0.0], [r * 1.02, 0.0, r * 1.02, 0.028], 44)
+    // Label, bent round the front. Its strip of pictures holds one per extinguisher.
+    ink(mut p, 1.0, 1.0, 1.0, PAPER + PIC_TAGS)
+    let steps: u32 = 10
+    let q = r + 0.0012
+    let y0 = h * 0.17
+    let y1 = h * 0.74
+    for i in 0..steps {
+        let a0 = -1.12 + 2.24 * i.to_f32() / 10.0
+        let a1 = -1.12 + 2.24 * (i + 1).to_f32() / 10.0
+        let (s0, c0) = std.f32.sin_cos(a0)
+        let (s1, c1) = std.f32.sin_cos(a1)
+        let u0 = (tool.to_f32() + i.to_f32() / 10.0) / 6.0
+        let u1 = (tool.to_f32() + (i + 1).to_f32() / 10.0) / 6.0
+        let n0: [f32; 3] = [s0, 0.0, c0]
+        let n1: [f32; 3] = [s1, 0.0, c1]
+        vert(mut p, mut out, [s0 * q, y0, c0 * q], n0, u0, 1.0)
+        vert(mut p, mut out, [s1 * q, y0, c1 * q], n1, u1, 1.0)
+        vert(mut p, mut out, [s1 * q, y1, c1 * q], n1, u1, 0.0)
+        vert(mut p, mut out, [s0 * q, y0, c0 * q], n0, u0, 1.0)
+        vert(mut p, mut out, [s1 * q, y1, c1 * q], n1, u1, 0.0)
+        vert(mut p, mut out, [s0 * q, y1, c0 * q], n0, u0, 0.0)
+    }
+    // Valve, fixed handle and gauge. Carbon dioxide has no gauge.
+    steel(mut p)
+    rod(mut p, mut out, 1, [0.0, h - 0.004, 0.0], 0.024, 0.022, 0.05, 20)
+    soft(mut p, mut out, [0.0, h + 0.065, 0.0], [0.05, 0.05, 0.045], 0.008)
+    black(mut p)
+    soft(mut p, mut out, [0.085, h + 0.055, 0.0], [0.15, 0.014, 0.030], 0.006)
+    if tool != 3 {
+        ink(mut p, 0.92, 0.92, 0.88, CERAMIC)
+        rod(mut p, mut out, 2, [0.0, h + 0.022, 0.020], 0.020, 0.020, 0.012, 20)
+        ink(mut p, 0.05, 0.62, 0.25, MATTE)
+        block(mut p, mut out, 0.004, h + 0.026, 0.0335, 0.012, 0.012, 0.002)
+    }
+}
+
+/// The hose as it hangs on the rack, or the carbon dioxide horn.
+fn stowed(mut p: Pen, mut out: [f32], tool: u64) {
+    let t = tank(tool)
+    black(mut p)
+    let x: f32 = 0.0 - t[1] - 0.020
+    rod(mut p, mut out, 0, [x, t[0] + 0.062, 0.0], 0.010, 0.010, 0.0 - x - 0.02, 12)
+    if tool == 3 {
+        rod(mut p, mut out, 1, [x - 0.02, 0.20, 0.0], 0.045, 0.018, 0.30, 24)
+        rod(mut p, mut out, 1, [x, 0.48, 0.0], 0.010, 0.010, 0.145, 12)
+    } else {
+        rod(mut p, mut out, 1, [x, 0.13, 0.0], 0.010, 0.010, 0.42, 12)
+        rod(mut p, mut out, 1, [x, 0.05, 0.0], 0.014, 0.012, 0.09, 16)
+    }
+}
+
+fn hall_part(mut p: Pen, mut out: [f32], i: u64) {
+    origin(mut p, 0.0, 0.0, 0.0, 0.0)
+    if i == 0 { hall(mut p, mut out) }
+    else if i == 1 || i == 22 || i == 23 { part(mut p, mut out, i, 0) }
+    else if i >= 2 && i <= 7 { burning_set(mut p, mut out, i - 2) }
+    else if i == 8 {
+        // Nozzle, pointing along +z.
+        black(mut p)
+        rod(mut p, mut out, 2, [0.0, 0.0, -0.04], 0.013, 0.016, 0.07, 16)
+        rod(mut p, mut out, 2, [0.0, 0.0, 0.03], 0.019, 0.013, 0.10, 20)
+        steel(mut p)
+        rod(mut p, mut out, 2, [0.0, 0.0, 0.125], 0.015, 0.015, 0.012, 20)
+    } else if i == 9 {
+        black(mut p)
+        rod(mut p, mut out, 2, [0.0, 0.0, -0.06], 0.014, 0.014, 0.10, 16)
+        rod(mut p, mut out, 2, [0.0, 0.0, 0.04], 0.018, 0.052, 0.26, 28)
+        ink(mut p, 0.75, 0.80, 0.84, MATTE)
+        rod(mut p, mut out, 2, [0.0, 0.0, 0.296], 0.046, 0.046, 0.006, 28)
+    } else if i == 25 {
+        ink(mut p, 0.90, 0.97, 0.94, GLASS)
+        for k in 0..4u32 {
+            let z: f32 = if k % 2 == 0 { 1.15 } else { 1.85 }
+            let y: f32 = if k < 2 { 1.51 } else { 2.18 }
+            quad(mut p, mut out, [-4.0, y, z], [0.0, 0.0, -0.34], [0.0, if k < 2 { 0.42 } else { 0.22 }, 0.0], [1.0, 0.0, 0.0])
+        }
+    } else if i >= BODY && i < PIN { extinguisher(mut p, mut out, i - BODY) }
+    else if i >= PIN && i < LEVER {
+        // Pin along z with its ring in front, and the yellow tag that proves nobody has used it.
+        steel(mut p)
+        rod(mut p, mut out, 2, [0.0, 0.0, -0.055], 0.0035, 0.0035, 0.085, 10)
+        for k in 0..20u32 {
+            let (s0, c0) = std.f32.sin_cos(k.to_f32() / 20.0 * std.f32.TAU)
+            let (s1, c1) = std.f32.sin_cos((k + 1).to_f32() / 20.0 * std.f32.TAU)
+            strut(mut p, mut out, [s0 * 0.024, c0 * 0.024 - 0.020, 0.032], [s1 * 0.024, c1 * 0.024 - 0.020, 0.032], 0.0042)
+        }
+        ink(mut p, 1.0, 0.72, 0.05, ENAMEL)
+        block(mut p, mut out, 0.0, -0.062, 0.034, 0.026, 0.036, 0.004)
+    } else if i >= LEVER && i < STOWED {
+        // Top lever, hinged at its left end.
+        black(mut p)
+        soft(mut p, mut out, [0.085, 0.004, 0.0], [0.18, 0.013, 0.032], 0.006)
+        ink(mut p, 0.80, 0.035, 0.02, CERAMIC)
+        soft(mut p, mut out, [0.105, 0.0125, 0.0], [0.11, 0.006, 0.024], 0.003)
+    } else if i >= STOWED { stowed(mut p, mut out, i - STOWED) }
+}
+
+pub fn build_hall(mut out: [f32], mut ranges: [u32]) -> u64 {
+    let p = Pen { at: 0, r: 1.0, g: 1.0, b: 1.0, m: 0.0, ox: 0.0, oy: 0.0, oz: 0.0, c: 1.0, s: 0.0 }
+    for i in 0..HALL_PARTS {
+        let first = p.at / STRIDE
+        hall_part(mut p, mut out, i)
+        if i * 2 + 1 < ranges.len() {
+            ranges[i * 2] = first.to_u32()
+            ranges[i * 2 + 1] = (p.at / STRIDE - first).to_u32()
+        }
+    }
+    p.at
+}
+
+/// Places a part by a point on the extinguisher it belongs to: turned about the vertical, then rolled about its own front.
+fn attach(mut out: [f32], i: u64, at: [f32; 3], turn: f32, local: [f32; 3], roll: f32, visible: bool, casts: bool) {
+    let (s, c) = std.f32.sin_cos(turn)
+    let (q, k) = std.f32.sin_cos(roll)
+    let o = i * PART_FLOATS
+    let m: [f32; 16] = [
+        c * k, q, 0.0 - s * k, 0.0,
+        0.0 - c * q, k, s * q, 0.0,
+        s, 0.0, c, 0.0,
+        at[0] + c * local[0] + s * local[2], at[1] + local[1], at[2] - s * local[0] + c * local[2], 1.0,
+    ]
+    for j in 0..16u64 { out[o + j] = m[j] }
+    out[o + 16] = 1.0
+    out[o + 17] = if visible { 1.0 } else { 0.0 }
+    out[o + 18] = if casts { 1.0 } else { 0.0 }
+    out[o + 19] = 0.0
+}
+
+/// Points a part's +z from one place to another.
+fn toward(mut out: [f32], i: u64, from: [f32; 3], to: [f32; 3], visible: bool) {
+    let d: [f32; 3] = [to[0] - from[0], to[1] - from[1], to[2] - from[2]]
+    let len = std.f32.max(0.001, std.f32.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]))
+    let z: [f32; 3] = [d[0] / len, d[1] / len, d[2] / len]
+    let flat = std.f32.max(0.001, std.f32.hypot(z[0], z[2]))
+    let x: [f32; 3] = [z[2] / flat, 0.0, 0.0 - z[0] / flat]
+    let y: [f32; 3] = [z[1] * x[2], z[2] * x[0] - z[0] * x[2], 0.0 - z[1] * x[0]]
+    let o = i * PART_FLOATS
+    let m: [f32; 16] = [x[0], x[1], x[2], 0.0, y[0], y[1], y[2], 0.0, z[0], z[1], z[2], 0.0, from[0], from[1], from[2], 1.0]
+    for j in 0..16u64 { out[o + j] = m[j] }
+    out[o + 16] = 1.0
+    out[o + 17] = if visible { 1.0 } else { 0.0 }
+    out[o + 18] = 0.0
+    out[o + 19] = 0.0
+}
+
+pub fn pose_hall(d: Drill, mut out: [f32]) {
+    let home: [f32; 3] = [0.0, 0.0, 0.0]
+    for i in 0..HALL_PARTS { place(mut out, i, home, 1, 0.0, if i == 10 { 0.0 } else { 1.0 }, i == 0 || i == 22 || i == 23 || i == 25, i == 0) }
+    let door: f32 = if d.phase == LEFT { smooth(std.f32.min(1.0, d.since * 0.7)) * 1.75 } else { 0.0 }
+    place(mut out, 1, [-0.5, 0.0, -3.2], 1, door, 1.0, true, true)
+    for i in 0..6u64 {
+        let k = smooth(d.rise[i])
+        place(mut out, 2 + i, [0.0, (k - 1.0) * 1.95, BAY], 1, (1.0 - k) * 1.2, 1.0, d.rise[i] > 0.01, d.rise[i] > 0.985)
+    }
+    let holding = d.tool < TOOLS
+    toward(mut out, 8, d.nozzle, d.hit, holding && d.phase >= FIGHTING && d.tool != 3)
+    toward(mut out, 9, d.nozzle, d.hit, holding && d.phase >= FIGHTING && d.tool == 3)
+    for i in 0..6u64 {
+        let mine = holding && i.to_u32() == d.tool
+        let at = if mine { d.hold } else { rack_place(i.to_u32()) }
+        let turn = if mine { d.turn } else { 0.0 - std.f32.HALF_PI }
+        let h = tank(i)[0]
+        attach(mut out, BODY + i, at, turn, home, 0.0, true, !mine)
+        // The pin comes out towards the player, then drops.
+        let p: f32 = if mine { d.pin } else { 0.0 }
+        attach(mut out, PIN + i, at, turn, [0.012, h + 0.078 + 0.16 * p - 1.5 * p * p, 0.036 + 0.20 * std.f32.sqrt(p)], p * 5.0, p < 0.98, false)
+        attach(mut out, LEVER + i, at, turn, [-0.006, h + 0.094, 0.0], 0.20 - 0.17 * (if mine { d.lever } else { 0.0 }), true, false)
+        attach(mut out, STOWED + i, at, turn, home, 0.0, !mine || d.phase == PULLING, !mine)
+    }
+}
