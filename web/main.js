@@ -4,15 +4,16 @@ const NONE = 99, LETTERS = 'SMART', SAVE = 'smart-room-1', CLUES = [6, 13, 7, 8,
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 
 async function start(saved) {
-  if (phone.level > 1) { $('intro-text').textContent = 'This phone closed the game twice, most likely because it ran out of memory. Close other tabs and apps, then try again. It also runs on a computer or a Meta Quest.'; $('enter').textContent = 'Try again'; $('enter').disabled = false; $('enter').onclick = () => phone.again(); const more = $('intro-text').nextElementSibling; if (more?.tagName === 'P') more.hidden = true;
+  if (phone.ask) { $('intro-text').textContent = 'The game closed unexpectedly on this phone. Try again opens a lighter version, and it helps to close other tabs first. If it keeps happening, the Log below shows where it stopped. The game also runs on a computer or a Meta Quest.'; $('enter').textContent = 'Try again'; $('enter').disabled = false; $('enter').onclick = () => phone.again(); const more = $('intro-text').nextElementSibling; if (more?.tagName === 'P') more.hidden = true;
     const text = $('log-text'); $('log-save').hidden = $('log-clear').hidden = true; $('intro-log').onclick = () => { text.value = log.text(); $('log').showModal(); }; $('log-close').onclick = () => $('log').close(); $('log-copy').onclick = () => navigator.clipboard.writeText(text.value).then(() => { $('log-said').textContent = 'Copied.'; }, () => { text.focus(); text.select(); $('log-said').textContent = 'The text is selected, so you can copy it yourself.'; }); return; }
   let room, view;
   try {
-    room = await openRoom(Uint8Array.from(atob(window.ROOM_WASM), c => c.charCodeAt(0)));
-    const mesh = room.mesh();
-    view = makeRenderer($('scene'), mesh, room.PARTS);
+    log('step 1: page loaded'); room = await openRoom(Uint8Array.from(atob(window.ROOM_WASM), c => c.charCodeAt(0)));
+    log('step 2: game code ready'); const mesh = room.mesh(); log('step 3: room built', { numbers: mesh.verts.length });
+    view = (SIMPLE ? makePlainRenderer : makeRenderer)($('scene'), mesh, room.PARTS);
   } catch (e) { console.error(e); log('ERROR starting the game', e); }
   if (!room || !view) { $('intro-text').textContent = 'This game needs 3D graphics (WebGL 2), and this browser has them switched off or missing. Try a current version of Chrome, Edge, Firefox or Safari.'; $('enter').hidden = true; return; }
+  log('step 4: graphics ready');
   // Lettering on the walls needs its fonts first, but a slow network must not hold up the game.
   await Promise.race([Promise.all(['60px "Patrick Hand"', '600 60px Fredoka', '500 60px Nunito', '600 60px Nunito', '700 60px Nunito'].map(f => document.fonts.load(f))).catch(() => {}), new Promise(r => setTimeout(r, 2500))]);
   let vr = null;
@@ -247,7 +248,11 @@ async function start(saved) {
   $('enter').onclick = () => enter(resumable); $('fresh').onclick = () => enter(false);
 
   // ── Frames ──
-  const pics = Array.from({ length: 15 }, (_, i) => i); paint(pics); refresh();
+  const pics = Array.from({ length: 15 }, (_, i) => i); refresh();
+  // Phones paint one picture at a time and note each, so if the phone closes the page the log shows how far it got.
+  if (PHONE) { for (const l of pics) { log('painting picture', l); view.setPicture(l, drawPicture(l, room)); await new Promise(r => setTimeout(r, 16)); } log('finishing pictures'); view.finishPictures(); } else paint(pics);
+  log('step 5: wall pictures painted');
+  if (!SIMPLE) log('lighting the room');
   await view.prepare(room.frame(0, 0, 0, innerWidth / innerHeight, 1, 1).parts); document.body.classList.add('lit');
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); save(); setTimeout(() => PHONE ? phone.lighter() : location.reload(), 300); });
   let before = performance.now(), lastTick = 0, scale = Math.min(devicePixelRatio || 1, PHONE ? (phone.level ? 1 : 1.5) : 2), slow = 0;
