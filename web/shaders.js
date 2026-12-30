@@ -104,7 +104,7 @@ vec2 envMix(float r, float nv){ vec4 k=r*vec4(-1.,-.0275,-.572,.022)+vec4(1.,.04
 // A thin line that never gets narrower than a pixel: far away it turns fainter instead of breaking into dots. d is the distance to it, w its width, f the size of a pixel.
 float seam(float d, float w, float f){ float r=max(w,f*.75); return (1.-smoothstep(r*.35,r*1.25,d))*min(1.,w/r+.1); }
 // Pictures keep their edges when they are small in view. Up close both samples are the same, so nothing changes.
-vec3 crisp(vec3 at, vec2 x, vec2 y){ vec3 t=textureGrad(pics,at,x*.7,y*.7).rgb, wide=textureGrad(pics,at,x*2.2,y*2.2).rgb; return clamp(t+(t-wide)*.55,0.,1.); }
+vec3 crisp(vec3 at, vec2 x, vec2 y){ vec3 t=textureGrad(pics,at,x,y).rgb, wide=textureGrad(pics,at,x*2.,y*2.).rgb; return clamp(t+(t-wide)*.3,0.,1.); }
 void main(){ float jitter=1.;
 #ifdef FAST
   jitter=0.;
@@ -147,7 +147,7 @@ void main(){ float jitter=1.;
   else if(m>=10.&&m<29.){ float l=m-10.; if(l==9.&&length(vt-.5)>.499) discard; vec3 t=crisp(vec3(vt,l),tx,ty); a=t*t; a*=mix(.3,1.,smoothstep(.02,.35,dot(a,vec3(.3,.6,.1)))); pic=true; rough=l==0.?.3:l==13.||l==12.||l==11.?.35:l==1.?.95:.88; sc=vec2(1.5); bump=l==1.?.0:.15; }
   // Friendlier colours: lighter and a little stronger.
   if(metal<.5&&!pic&&m!=30.&&m!=31.){ float g=dot(a,vec3(.3,.6,.1)); a=max(mix(vec3(g),a,1.22),0.); }
-  if(m!=30.&&m!=31.){ vec4 A=textureGrad(surfA,vec3(uv*sc,L),ux*sc*.75,uy*sc*.75), B=textureGrad(surfB,vec3(uv*sc,L),ux*sc,uy*sc);
+  if(m!=30.&&m!=31.){ vec4 A=textureGrad(surfA,vec3(uv*sc,L),ux*sc,uy*sc), B=textureGrad(surfB,vec3(uv*sc,L),ux*sc,uy*sc);
     a*=mix(vec3(1.),A.rgb*2.,m==7.?.35:1.); rough=clamp(rough+(A.a-.5)*vary,.06,1.);
     vec2 n=(B.xy*2.-1.)*bump; vec3 p2=cross(py,N), p1=cross(N,px), T=p2*ux.x+p1*uy.x, W=p2*ux.y+p1*uy.y; float q=1./sqrt(max(max(dot(T,T),dot(W,W)),1e-24)); vec3 K=N; N=normalize(N+(T*q*n.x+W*q*n.y)+push); if(dot(N,V)<.02) N=normalize(N+V*(.03-dot(N,V))); a*=dark*mix(1.,.55+.45*smoothstep(0.,.7,B.z),pic?0.:L==1.?.18:.6);
     vec3 dn=fwidth(N); rough=sqrt(rough*rough+min(.12,dot(dn,dn)*.35)); }

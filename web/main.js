@@ -120,7 +120,7 @@ async function start(saved) {
     leave.onclick = () => vr.leave(); on.onclick = closePanel; tunes.onclick = () => { music.click(); tunes.textContent = music.textContent; };
     if (room.stage === 0 && !seen.size) body.append(el('p', { textContent: 'New Year\u2019s Eve, 4:40 pm. The party is upstairs, the smart lock has shut the door, and your gift to the team isn\u2019t finished.' }));
     if ($('goal').textContent) body.append(el('p', { className: 'next', textContent: $('goal').textContent }));
-    body.append(...['Point at a ring or dot and pull the trigger to look closer. The pulsing ring is your next puzzle.', 'Point at the floor and pull the trigger to go there. The left stick walks. The right stick turns.', 'A or X opens your notebook. B or Y shows this again.', 'Or put the controllers down: your own hands work too. Point and pinch.'].map(t => el('p', { textContent: t })), el('div', { className: 'row' }, on, tunes, skin, leave));
+    body.append(...['Point at a ring or dot and pull the trigger to look closer. The pulsing ring is your next puzzle.', 'Point at the floor and pull the trigger to go there. The left stick walks. The right stick turns.', 'A or X opens your notebook. B or Y shows this again.', 'Or put the controllers down: your own hands work too. Point and pinch.'].map(t => el('p', { textContent: t })), el('div', { className: 'row' }, on, tunes, skin, leave)); if (vr?.on) body.append(el('p', { className: 'small', textContent: vr.picture() }));
   };
 
   const door = () => {
@@ -208,10 +208,10 @@ async function start(saved) {
   $('log-close').onclick = () => box.close(); $('log-clear').onclick = () => { log.clear(); openLog(); said('Cleared.'); };
   $('log-copy').onclick = async () => { const t = $('log-text'); try { await navigator.clipboard.writeText(t.value); said('Copied.'); } catch { t.focus(); t.select(); let ok = false; try { ok = document.execCommand('copy'); } catch {} said(ok ? 'Copied.' : 'This browser blocked copying. The text is selected, so you can copy it yourself.'); } };
   $('log-save').onclick = async () => {
-    const data = $('log-text').value, filename = `mystery-room-log-${new Date().toISOString().slice(0, 16).replace(/\D/g, '-')}.txt`;
+    const data = $('log-text').value || log.text(), filename = `mystery-room-log-${new Date().toISOString().slice(0, 16).replace(/\D/g, '-')}.txt`;
     try {
       if (saver) { const d = await Promise.race([saver, new Promise(r => setTimeout(r, 3000, null))]); if (!d) throw new Error('saving is not available here'); await d.save({ filename, data }); said(`Saved as ${filename}.`); return; }
-      const a = el('a', { href: URL.createObjectURL(new Blob([data], { type: 'text/plain' })), download: filename }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 600000); said(`Sent to your downloads as ${filename}.`);
+      const a = el('a', { href: 'data:text/plain;charset=utf-8,' + encodeURIComponent(data), download: filename }); document.body.append(a); a.click(); a.remove(); said(`Sent to your downloads as ${filename}.`);
     } catch (e) { log('log not saved', e); said('The file wasn\u2019t saved. Use Copy it all instead.'); }
   };
   { const g = view.gl, x = g.getExtension('WEBGL_debug_renderer_info'); log('device', { browser: navigator.userAgent, screen: `${screen.width}x${screen.height}`, sharp: devicePixelRatio, graphics: g.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : g.RENDERER), version: g.getParameter(g.VERSION) }); }
