@@ -101,6 +101,10 @@ vec3 cube(vec3 P, vec3 R, float rough){
 #endif
 }
 vec2 envMix(float r, float nv){ vec4 k=r*vec4(-1.,-.0275,-.572,.022)+vec4(1.,.0425,1.04,-.04); float a=min(k.x*k.x,exp2(-9.28*nv))*k.x+k.y; return vec2(-1.04,1.04)*a+k.zw; }
+// A thin line that never gets narrower than a pixel: far away it turns fainter instead of breaking into dots. d is the distance to it, w its width, f the size of a pixel.
+float seam(float d, float w, float f){ float r=max(w,f*.75); return (1.-smoothstep(r*.35,r*1.25,d))*min(1.,w/r+.1); }
+// Pictures keep their edges when they are small in view. Up close both samples are the same, so nothing changes.
+vec3 crisp(vec3 at, vec2 x, vec2 y){ vec3 t=textureGrad(pics,at,x*.7,y*.7).rgb, wide=textureGrad(pics,at,x*2.2,y*2.2).rgb; return clamp(t+(t-wide)*.55,0.,1.); }
 void main(){ float jitter=1.;
 #ifdef FAST
   jitter=.12;
@@ -114,7 +118,7 @@ void main(){ float jitter=1.;
   vec2 uv=!world?vt:an.y>.6?vp3.zx:an.x>.6?vp3.zy:vp3.xy, ux=!world?tx:an.y>.6?px.zx:an.x>.6?px.zy:px.xy, uy=!world?ty:an.y>.6?py.zx:an.x>.6?py.zy:py.xy;
   float jit=ign(gl_FragCoord.xy)*6.283*jitter;
   if(m>=40.){ float l=m-40.; if(l==8.&&length(vec2(fract(vt.x*5.),vt.y)-.5)>.49) discard;
-    float soft=l==10.?5.:1.; vec3 t=textureGrad(pics,vec3(vt,l),tx*soft,ty*soft).rgb; t*=t; t*=glow*(l==10.?2.7:l==8.?2.6:1.9);
+    float soft=l==10.?5.:1.; vec3 t=l==10.?textureGrad(pics,vec3(vt,l),tx*soft,ty*soft).rgb:crisp(vec3(vt,l),tx,ty); t*=t; t*=glow*(l==10.?2.7:l==8.?2.6:1.9);
     if(l!=10.){ float f=.03+.97*pow(1.-max(dot(N,V),0.),5.); t+=cube(vp3,reflect(-V,N),.06)*f+vec3(.004); }
     o=emit(t,1.); return; }
   if(m==4.){ vec3 t=vc*vc*glow*(vp3.y>2.2&&vp3.z>-3.?26.:7.); o=emit(t,1.); return; }
@@ -122,16 +126,16 @@ void main(){ float jitter=1.;
   // What each material is made of: detail image, repeats per metre, roughness, bump, shine.
   float L=5., rough=.6, vary=.25, bump=.4, metal=0., thru=0., fuzz=0., sp=.04; vec2 sc=vec2(2.); vec3 a=vc; bool pic=false; vec3 push=vec3(0.); float dark=1.;
   if(m==0.){ rough=.62; }
-  else if(m==1.){ L=0.; sc=vec2(.5,2.7); rough=.36; vary=.4; bump=.35; a*=vec3(.95,1.06,1.18); }
+  else if(m==1.){ L=0.; sc=vec2(.36,1.8); rough=.36; vary=.4; bump=.35; a*=vec3(.95,1.06,1.18); }
   else if(m==2.){ L=4.; sc=vec2(2.6); metal=1.; rough=.2; vary=.34; bump=.15; a=vc.b>.4?vc:vc.r<.3?vc:vec3(.89,.66,.33); }
   else if(m==3.){ L=1.; sc=vec2(.8); rough=.84; vary=.2; bump=.35; }
   else if(m==5.){ L=2.; sc=vec2(7.); rough=.95; bump=.8; fuzz=.5; }
-  else if(m==6.){ L=0.; sc=vec2(.45,2.4); rough=.26; vary=.42; bump=.3; a*=vec3(.74,.84,.95);
+  else if(m==6.){ L=0.; sc=vec2(.30,1.35); rough=.26; vary=.42; bump=.3; a*=vec3(.74,.84,.95);
     float w=.15, row=floor(vp3.x/w), off=h1(vec3(row,3.,1.))*2.4, seg=floor((vp3.z+off)/1.9), k=h1(vec3(row,seg,7.)); vec2 e=vec2(fract(vp3.x/w)-.5,fract((vp3.z+off)/1.9)-.5);
-    vec2 g=vec2(smoothstep(.476,.5,abs(e.x)),smoothstep(.498,.5,abs(e.y))); push=vec3(sign(e.x)*g.x,0.,sign(e.y)*g.y)*.5+vec3(k-.5,0.,h1(vec3(seg,row,2.))-.5)*.012; dark=1.-.72*max(smoothstep(.488,.497,abs(e.x)),g.y);
+    vec2 g=vec2(smoothstep(.476,.5,abs(e.x)),smoothstep(.498,.5,abs(e.y)))*min(1.,.0035/max(length(px)+length(py),1e-5)); push=vec3(sign(e.x)*g.x,0.,sign(e.y)*g.y)*.5+vec3(k-.5,0.,h1(vec3(seg,row,2.))-.5)*.012; vec2 pf=(abs(px.xz)+abs(py.xz)); dark=1.-.72*max(seam((.5-abs(e.x))*w,.0024,pf.x),seam((.5-abs(e.y))*1.9,.0024,pf.y));
     uv+=vec2(k*5.3,k*3.1); a*=mix(vec3(.80,.78,.76),vec3(1.15),h1(vec3(seg,row,11.))); }
-  else if(m==7.){ L=0.; sc=vec2(.5,2.7); rough=.45; vary=.2; bump=.12; float g=an.x>.5?vp3.z:vp3.x; if(an.y<.5){ float id=floor(g/.64); vec2 q=vec2((fract(g/.64)-.5)*.64,vp3.y-.53); vec2 d=abs(q)-vec2(.215,.27); float s=max(d.x,d.y); vec3 dir=d.x>d.y?(an.x>.5?vec3(0,0,1):vec3(1,0,0))*sign(q.x):vec3(0,sign(q.y),0);
-      push=dir*(.75*smoothstep(-.075,-.07,s)*(1.-smoothstep(-.014,-.008,s))-1.1*smoothstep(0.,.004,s)*(1.-smoothstep(.012,.018,s))); dark=1.-.55*smoothstep(-.012,-.002,s)*(1.-smoothstep(.0,.008,s)); bool stile=s>.016&&d.x>d.y||s<=.016;
+  else if(m==7.){ L=0.; sc=vec2(.36,1.8); rough=.45; vary=.2; bump=.12; float g=an.x>.5?vp3.z:vp3.x; if(an.y<.5){ float id=floor(g/.64); vec2 q=vec2((fract(g/.64)-.5)*.64,vp3.y-.53); vec2 d=abs(q)-vec2(.215,.27); float s=max(d.x,d.y); vec3 dir=d.x>d.y?(an.x>.5?vec3(0,0,1):vec3(1,0,0))*sign(q.x):vec3(0,sign(q.y),0);
+      push=dir*(.75*smoothstep(-.075,-.07,s)*(1.-smoothstep(-.014,-.008,s))-1.1*smoothstep(0.,.004,s)*(1.-smoothstep(.012,.018,s))); float pf=length(px)+length(py); push*=min(1.,.03/max(pf,1e-5)); dark=1.-.55*smoothstep(-.012-pf,-.002,s)*(1.-smoothstep(.0,.008+pf,s))*min(1.,.03/max(pf,1e-5)); bool stile=s>.016&&d.x>d.y||s<=.016;
       if(stile){ uv=uv.yx; ux=ux.yx; uy=uy.yx; } uv+=vec2(id*1.37,id*2.31+(stile?0.:.7)); } }
   else if(m==8.){ L=5.; sc=vec2(6.); rough=.36; thru=.75; a*=mix(1.35,.8,smoothstep(.0,.02,vt.y))*(.8+.5*vt.x); }
   else if(m==9.){ L=5.; sc=vec2(3.); rough=.5; vary=.2; bump=.25; }
@@ -139,11 +143,11 @@ void main(){ float jitter=1.;
   else if(m==33.){ rough=.4; vary=.35; bump=.5; sc=vec2(4.); }
   else if(m==34.){ L=2.; sc=vec2(9.); rough=.68; bump=.5; vec3 k=floor(vp3*vec3(31.,2.3,0.)); a*=mix(.75,1.1,h1(k+.5))*mix(.8,1.1,smoothstep(.0,.03,abs(fract(vp3.y/.44)-.5))); }
   else if(m==36.){ L=2.; sc=vec2(6.); rough=.95; bump=.6; thru=.6; fuzz=.3; }
-  else if(m==29.){ L=2.; sc=vec2(6.); rough=1.; bump=1.; fuzz=.6; vec3 t=textureGrad(pics,vec3(vt,14.),tx,ty).rgb; a=t*t; a*=(.85+.3*h1(floor(vp3*260.))); }
-  else if(m>=10.&&m<29.){ float l=m-10.; if(l==9.&&length(vt-.5)>.499) discard; vec3 t=textureGrad(pics,vec3(vt,l),tx,ty).rgb; a=t*t; a*=mix(.3,1.,smoothstep(.02,.35,dot(a,vec3(.3,.6,.1)))); pic=true; rough=l==0.?.3:l==13.||l==12.||l==11.?.35:l==1.?.95:.88; sc=vec2(1.5); bump=l==1.?.0:.15; }
+  else if(m==29.){ L=2.; sc=vec2(6.); rough=1.; bump=1.; fuzz=.6; vec3 t=crisp(vec3(vt,14.),tx,ty); a=t*t; a*=mix(.85+.3*h1(floor(vp3*260.)),1.,smoothstep(.002,.006,length(px)+length(py))); }
+  else if(m>=10.&&m<29.){ float l=m-10.; if(l==9.&&length(vt-.5)>.499) discard; vec3 t=crisp(vec3(vt,l),tx,ty); a=t*t; a*=mix(.3,1.,smoothstep(.02,.35,dot(a,vec3(.3,.6,.1)))); pic=true; rough=l==0.?.3:l==13.||l==12.||l==11.?.35:l==1.?.95:.88; sc=vec2(1.5); bump=l==1.?.0:.15; }
   // Friendlier colours: lighter and a little stronger.
   if(metal<.5&&!pic&&m!=30.&&m!=31.){ float g=dot(a,vec3(.3,.6,.1)); a=max(mix(vec3(g),a,1.22),0.); }
-  if(m!=30.&&m!=31.){ vec4 A=textureGrad(surfA,vec3(uv*sc,L),ux*sc,uy*sc), B=textureGrad(surfB,vec3(uv*sc,L),ux*sc,uy*sc);
+  if(m!=30.&&m!=31.){ vec4 A=textureGrad(surfA,vec3(uv*sc,L),ux*sc*.75,uy*sc*.75), B=textureGrad(surfB,vec3(uv*sc,L),ux*sc,uy*sc);
     a*=mix(vec3(1.),A.rgb*2.,m==7.?.35:1.); rough=clamp(rough+(A.a-.5)*vary,.06,1.);
     vec2 n=(B.xy*2.-1.)*bump; vec3 p2=cross(py,N), p1=cross(N,px), T=p2*ux.x+p1*uy.x, W=p2*ux.y+p1*uy.y; float q=1./sqrt(max(max(dot(T,T),dot(W,W)),1e-24)); vec3 K=N; N=normalize(N+(T*q*n.x+W*q*n.y)+push); if(dot(N,V)<.02) N=normalize(N+V*(.03-dot(N,V))); a*=dark*mix(1.,.55+.45*smoothstep(0.,.7,B.z),pic?0.:L==1.?.18:.6);
     vec3 dn=fwidth(N); rough=sqrt(rough*rough+min(.12,dot(dn,dn)*.35)); }

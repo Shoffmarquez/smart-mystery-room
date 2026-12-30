@@ -116,14 +116,14 @@ function makeVR({ view, room, game }) {
     const hands = []; for (const src of session.inputSources) { const ray = rays.find(r => r.src === src), h = handOf(frame, src, ray, dt); if (h) { hands.push(h.bones); if (ray) ray.tip = h.tip; } }
     const dark = fade ? fade.t < .14 ? fade.t / .14 : Math.max(0, 1 - (fade.t - .14) / .2) : 0;
     const back = rigInverse(), G = rigMatrix(), eyes = [];
-    for (const v of pose.views) { const a = layer.getViewport(v); if (!a || !a.width) continue; const e = view.mul(G, v.transform.matrix); eyes.push({ vp: view.mul(v.projectionMatrix, view.mul(v.transform.inverse.matrix, back)), eye: [e[12], e[13], e[14]], tall: a.height * v.projectionMatrix[5], x: a.x, y: a.y, w: a.width, h: a.height }); if (step) v.requestViewportScale?.([1, .85, .72, .72, .58][step]); }
+    for (const v of pose.views) { const a = layer.getViewport(v); if (!a || !a.width) continue; const e = view.mul(G, v.transform.matrix); eyes.push({ vp: view.mul(v.projectionMatrix, view.mul(v.transform.inverse.matrix, back)), eye: [e[12], e[13], e[14]], tall: a.height * v.projectionMatrix[5], x: a.x, y: a.y, w: a.width, h: a.height }); if (step) v.requestViewportScale?.([1, .88, .77, .7, .58][step]); }
     view.drawEyes(layer.framebuffer, eyes, parts, clock, build(rays, dark), step > 2, hands, 1 - dark, HANDS.TONES[game.tone()]);
     if (!drawn++) log('first picture drawn', { eyes: eyes.length, size: eyes[0] && `${eyes[0].w}x${eyes[0].h}`, height: +p.y.toFixed(2), graphicsError: view.gl.getError() });
     game.tick(time);
     // A line every ten seconds, and one for each long freeze.
     watch.n++; watch.t += gap; watch.worst = Math.max(watch.worst, gap); if (gap > 400) log('freeze', `${Math.round(gap)} ms`); if (watch.t > 10000) { log('running', { fps: Math.round(watch.n / watch.t * 1000), slowestMs: Math.round(watch.worst), detailStep: step }); watch = { t: 0, n: 0, worst: 0 }; }
     // If the headset can't keep its pace, draw fewer pixels, then simpler shadows.
-    const pace = 1000 / (session.frameRate || 72); if (gap < 200) slow = gap > pace * 1.45 ? slow + 1 : Math.max(0, slow - .25); if (slow > 24 && step < 4) { slow = 0; step++; }
+    const pace = 1000 / (session.frameRate || 72); if (gap < 200) slow = gap > pace * 1.45 ? slow + 1 : Math.max(0, slow - .25); if (slow > 24 && step < 4) { slow = 0; step++; if ('fixedFoveation' in layer) layer.fixedFoveation = [.25, .5, .7, .8, 1][step]; }
   };
   let shown = null;
 
@@ -138,8 +138,10 @@ function makeVR({ view, room, game }) {
       log('VR session opened', { visible: s.visibilityState, rate: s.frameRate, mode: s.environmentBlendMode });
       let floor = true;
       try {
-        layer = new XRWebGLLayer(s, view.gl, { antialias: true, alpha: false, depth: true }); if ('fixedFoveation' in layer) layer.fixedFoveation = .6;
-        log('picture for the headset made', `${layer.framebufferWidth}x${layer.framebufferHeight}`); s.updateRenderState({ baseLayer: layer, depthNear: .05, depthFar: 30 }); space = await s.requestReferenceSpace('local-floor').catch(() => { floor = false; return s.requestReferenceSpace('local'); });
+        // Browsers draw below the headset's real resolution unless asked. Go up to it, but only where the picture can shrink again if the pace drops.
+        const full = XRWebGLLayer.getNativeFramebufferScaleFactor?.(s) || 1, scale = Math.max(1, Math.min(full, globalThis.XRView?.prototype?.requestViewportScale ? 1.3 : 1.1));
+        layer = new XRWebGLLayer(s, view.gl, { antialias: true, alpha: false, depth: true, framebufferScaleFactor: scale }); if ('fixedFoveation' in layer) layer.fixedFoveation = [.25, .5, .7, .8, 1][step];
+        log('picture for the headset made', `${layer.framebufferWidth}x${layer.framebufferHeight}, scale ${scale.toFixed(2)} of ${full.toFixed(2)}`); s.updateRenderState({ baseLayer: layer, depthNear: .05, depthFar: 30 }); space = await s.requestReferenceSpace('local-floor').catch(() => { floor = false; return s.requestReferenceSpace('local'); });
       log('floor found', floor ? 'local-floor' : 'local only'); } catch (e) { s.end().catch(() => {}); throw e; }
       frames = 0; blind = 0; drawn = 0; watch = { t: 0, n: 0, worst: 0 }; setTimeout(() => { if (session === s && !drawn) log('PROBLEM nothing drawn after 5 seconds', { frames, withoutHeadPosition: blind, visible: s.visibilityState }); }, 5000);
       session = s; level = floor; view.thrifty(true); before = 0; fresh = true; slab = null; fade = null; shown = null; dirty = true; slow = 0; board.systemKeyboard = () => !!s.isSystemKeyboardSupported;

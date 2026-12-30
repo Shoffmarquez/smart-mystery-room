@@ -130,7 +130,7 @@ function makeRenderer(canvas, mesh, partCount) {
   return {
     readyVR, mul,
     // Headsets have little to spare: fine texture filtering is turned down while one is on.
-    thrifty(on) { if (aniso) for (const [u, t, n] of [[0, pics, 4], [6, surf[0], 2], [7, surf[1], 1]]) { bind(u, gl.TEXTURE_2D_ARRAY, t); gl.texParameterf(gl.TEXTURE_2D_ARRAY, aniso.TEXTURE_MAX_ANISOTROPY_EXT, on ? n : 8); } },
+    thrifty(on) { if (aniso) for (const [u, t, n] of [[0, pics, 8], [6, surf[0], 8], [7, surf[1], 2]]) { bind(u, gl.TEXTURE_2D_ARRAY, t); gl.texParameterf(gl.TEXTURE_2D_ARRAY, aniso.TEXTURE_MAX_ANISOTROPY_EXT, on ? n : 8); } },
     // Copies a drawn canvas to the headset's panel or label.
     setSheet(name, el) { const q = readyVR(); bind(15, gl.TEXTURE_2D, q[name]); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, el); gl.generateMipmap(gl.TEXTURE_2D); },
     // Draws the room once per eye, straight to the headset. views: { vp, eye, tall, x, y, w, h }.
