@@ -50,9 +50,9 @@ function makeRenderer(canvas, mesh, partCount) {
   const S = 5.2, mats = { sunM: mul([1 / S, 0, 0, 0, 0, 1 / S, 0, 0, 0, 0, -2 / 16, 0, 0, 0, -1, 1], viewTo([-5.92, 5.36, 2.88], [.74, -.52, -.36], [0, 1, 0])), lampM: mul(lens(1.2, .25, 5), viewTo([0, 2.24, .1], [0, -1, 0], [0, 0, -1])), skyM: mul(lens(1.25, .06, 9), viewTo([-3.86, 1.75, 1.5], [1, -.08, 0], [0, 1, 0])) };
 
   // Pictures and surface detail.
-  const LAYERS = 15, pics = texture(0, gl.TEXTURE_2D_ARRAY, gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR, gl.CLAMP_TO_EDGE, () => gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 11, gl.RGBA8, PICTURE_SIZE, PICTURE_SIZE, LAYERS)); sharp(gl.TEXTURE_2D_ARRAY);
-  const surf = [6, 7].map(u => { const t = texture(u, gl.TEXTURE_2D_ARRAY, gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR, gl.REPEAT, () => gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 11, gl.RGBA8, 1024, 1024, 6)); sharp(gl.TEXTURE_2D_ARRAY); return t; });
-  { const f = gl.createFramebuffer(), u = use(P.surface); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.viewport(0, 0, 1024, 1024); for (let i = 0; i < 6; i++) { surf.forEach((t, k) => gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + k, t, 0, i)); gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]); gl.uniform1i(u.layer, i); full(); } gl.deleteFramebuffer(f); surf.forEach((t, k) => { bind(6 + k, gl.TEXTURE_2D_ARRAY, t); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); }); }
+  const LAYERS = 15, pics = texture(0, gl.TEXTURE_2D_ARRAY, gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR, gl.CLAMP_TO_EDGE, () => gl.texStorage3D(gl.TEXTURE_2D_ARRAY, Math.floor(Math.log2(PICTURE_SIZE)) + 1, gl.RGBA8, PICTURE_SIZE, PICTURE_SIZE, LAYERS)); sharp(gl.TEXTURE_2D_ARRAY);
+  const surf = [6, 7].map(u => { const t = texture(u, gl.TEXTURE_2D_ARRAY, gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR, gl.REPEAT, () => gl.texStorage3D(gl.TEXTURE_2D_ARRAY, Math.floor(Math.log2(SURFACE_SIZE)) + 1, gl.RGBA8, SURFACE_SIZE, SURFACE_SIZE, 6)); sharp(gl.TEXTURE_2D_ARRAY); return t; });
+  { const f = gl.createFramebuffer(), u = use(P.surface); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.viewport(0, 0, SURFACE_SIZE, SURFACE_SIZE); gl.uniform1i(u.textureSize_, SURFACE_SIZE); for (let i = 0; i < 6; i++) { surf.forEach((t, k) => gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + k, t, 0, i)); gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]); gl.uniform1i(u.layer, i); full(); } gl.deleteFramebuffer(f); surf.forEach((t, k) => { bind(6 + k, gl.TEXTURE_2D_ARRAY, t); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); }); }
 
   // Bounced light: a grid of tiny all-round views, and a mirror ball for reflections.
   const [GX, GZ, GY] = GRID, PROBES = GX * GZ * GY, volumes = [0, 1].map(() => [8, 9, 10].map(u => texture(u, gl.TEXTURE_3D, gl.LINEAR, gl.LINEAR, gl.CLAMP_TO_EDGE, () => gl.texStorage3D(gl.TEXTURE_3D, 1, HDR, GX, GZ, GY))));
@@ -124,13 +124,13 @@ function makeRenderer(canvas, mesh, partCount) {
     const skin = HANDS.model(), hands = gl.createVertexArray(); gl.bindVertexArray(hands); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, skin.V, gl.STATIC_DRAW); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, skin.I, gl.STATIC_DRAW);
     [[3, 0], [3, 3], [4, 6], [4, 10], [3, 14], [2, 17]].forEach(([n, at], i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 76, at * 4); }); gl.bindVertexArray(room);
     const sheet = (w, h) => { const levels = Math.floor(Math.log2(Math.max(w, h))) + 1, t = flat(w, h, gl.RGBA8, levels, gl.LINEAR_MIPMAP_LINEAR); sharp(gl.TEXTURE_2D); return t; };
-    return H3 = { ...q, vao, buf, hands, corners: skin.I.length, board: sheet(1024, 1200), tip: sheet(512, 96) };
+    return H3 = { ...q, vao, buf, hands, corners: skin.I.length, board: sheet(1536, 1800), tip: sheet(1024, 192) };
   };
   gl.enable(gl.DEPTH_TEST);
   return {
     readyVR, mul,
     // Headsets have little to spare: fine texture filtering is turned down while one is on.
-    thrifty(on) { if (aniso) for (const [u, t, n] of [[0, pics, 4], [6, surf[0], 1], [7, surf[1], 1]]) { bind(u, gl.TEXTURE_2D_ARRAY, t); gl.texParameterf(gl.TEXTURE_2D_ARRAY, aniso.TEXTURE_MAX_ANISOTROPY_EXT, on ? n : 8); } },
+    thrifty(on) { if (aniso) for (const [u, t, n] of [[0, pics, 4], [6, surf[0], 2], [7, surf[1], 1]]) { bind(u, gl.TEXTURE_2D_ARRAY, t); gl.texParameterf(gl.TEXTURE_2D_ARRAY, aniso.TEXTURE_MAX_ANISOTROPY_EXT, on ? n : 8); } },
     // Copies a drawn canvas to the headset's panel or label.
     setSheet(name, el) { const q = readyVR(); bind(15, gl.TEXTURE_2D, q[name]); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, el); gl.generateMipmap(gl.TEXTURE_2D); },
     // Draws the room once per eye, straight to the headset. views: { vp, eye, tall, x, y, w, h }.
@@ -149,7 +149,9 @@ function makeRenderer(canvas, mesh, partCount) {
         gl.disable(gl.DEPTH_TEST); const k = use(q.ui); gl.uniformMatrix4fv(k.vp, false, v.vp); gl.bindVertexArray(q.vao); gl.drawArrays(gl.TRIANGLES, 0, ui.length / 10);
         gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.depthMask(true); gl.depthFunc(gl.LESS);
         // Hands come last, so they stay in front of the panel, but behind anything in the room that hides them.
-        if (hands.length) { const h = use(q.hand); lights(h, parts); gl.uniform1f(h.lite, lite ? 1 : 0); gl.uniformMatrix4fv(h.vp, false, v.vp); gl.uniform3fv(h.eye, v.eye); gl.uniform3fv(h.tone, tone); gl.uniform1f(h.fade, light); gl.bindVertexArray(q.hands); for (const b of hands) { gl.uniformMatrix4fv(h['bone[0]'], false, b); gl.drawElements(gl.TRIANGLES, q.corners, gl.UNSIGNED_SHORT, 0); } }
+        if (hands.length) { const h = use(q.hand); lights(h, parts); gl.uniform1f(h.lite, lite ? 1 : 0); gl.uniformMatrix4fv(h.vp, false, v.vp); gl.uniform3fv(h.eye, v.eye); gl.uniform3fv(h.tone, tone); gl.uniform1f(h.fade, light); gl.bindVertexArray(q.hands); gl.enable(gl.CULL_FACE); for (const b of hands) { gl.uniformMatrix4fv(h['bone[0]'], false, b); gl.frontFace(b.left ? gl.CW : gl.CCW);
+            // First a slightly fatter dark copy, seen only from inside: that leaves a drawn outline.
+            for (const line of [1, 0]) { gl.cullFace(line ? gl.FRONT : gl.BACK); gl.uniform1f(h.line, line); gl.drawElements(gl.TRIANGLES, q.corners, gl.UNSIGNED_SHORT, 0); } } gl.frontFace(gl.CCW); gl.disable(gl.CULL_FACE); }
         gl.bindVertexArray(room);
       }
     },

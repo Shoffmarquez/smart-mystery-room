@@ -1,6 +1,6 @@
 // Runs the game in a headset such as Meta Quest: where the player stands, what the controllers point at, and what floats in the room.
 function makeVR({ view, room, game }) {
-  const board = makeBoard(), tip = document.createElement('canvas'), WIDE = 1.04; tip.width = 512; tip.height = 96;
+  const board = makeBoard(), tip = document.createElement('canvas'), WIDE = 1.04; tip.width = 1024; tip.height = 192;
   let frames = 0, blind = 0, drawn = 0, watch = null, level = true, session = null, space = null, layer = null, before = 0, clock = 0, dirty = true, label = '', watcher = null;
   // The rig turns and shifts the player's real floor to fit the room: turn (clockwise), then move.
   const rig = { a: 0, x: 0, y: 0, z: 0 }, head = { x: 0, y: 1.6, z: 0, yaw: 0, rx: 0, rz: 0, ryaw: 0, ry: 1.6 };
@@ -57,8 +57,8 @@ function makeVR({ view, room, game }) {
   let V = [];
   const vert = (p, u, v, c, k) => V.push(p[0], p[1], p[2], u, v, c[0], c[1], c[2], c[3], k), quad = (a, b, c, d, col, k = 0, u1 = 1, v1 = 1) => { vert(a, 0, v1, col, k); vert(b, u1, v1, col, k); vert(c, u1, 0, col, k); vert(a, 0, v1, col, k); vert(c, u1, 0, col, k); vert(d, 0, 0, col, k); };
   const card = (p, r, u, w, h, col, k, v1) => { const e = (a, b) => [p[0] + r[0] * a + u[0] * b, p[1] + r[1] * a + u[1] * b, p[2] + r[2] * a + u[2] * b]; quad(e(-w, -h), e(w, -h), e(w, h), e(-w, h), col, k, 1, v1); };
-  const BRASS = [.93, .72, .4], WHITE = [1, 1, 1], UP = [0, 1, 0];
-  const setLabel = t => { if (t === label) return; label = t; const c = tip.getContext('2d'); c.fillStyle = '#0d2425'; c.fillRect(0, 0, 512, 96); c.fillStyle = '#f3ecdc'; c.font = '600 42px Figtree,"Segoe UI",sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, 256, 50, 480); view.setSheet('tip', tip); };
+  const BRASS = [1, .79, .24], WHITE = [1, 1, 1], UP = [0, 1, 0];
+  const setLabel = t => { if (t === label) return; label = t; const c = tip.getContext('2d'); c.setTransform(2, 0, 0, 2, 0, 0); c.clearRect(0, 0, 512, 96); c.fillStyle = '#fff6e3'; c.strokeStyle = '#2d2a4a'; c.lineWidth = 6; c.beginPath(); c.roundRect(4, 4, 504, 88, 44); c.fill(); c.stroke(); c.fillStyle = '#2d2a4a'; c.font = '600 44px Fredoka,"Trebuchet MS",sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, 256, 50, 480); view.setSheet('tip', tip); };
   // ── Hands ──
   // Real fingers when the headset tracks them. With controllers: relaxed, pointing at something useful, pressing with the trigger, or a fist with the grip.
   const held = {}, fingers = new Float32Array(400), blend = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
@@ -67,21 +67,21 @@ function makeVR({ view, room, game }) {
     if (src.hand) {
       let ok = false; const names = [...src.hand.values()];
       if (frame.fillPoses) { try { ok = frame.fillPoses(names, space, fingers); } catch { ok = false; } } if (!ok) return null;
-      const J = names.map((_, i) => HANDS.mulM(G, fingers.subarray(i * 16, i * 16 + 16))); return { bones: HANDS.bones(J, left), tip: [J[9][12], J[9][13], J[9][14]] };
+      const J = names.map((_, i) => HANDS.mulM(G, fingers.subarray(i * 16, i * 16 + 16))); return { bones: Object.assign(HANDS.bones(J, left), { left }), tip: [J[9][12], J[9][13], J[9][14]] };
     }
     if (!src.gamepad || src.targetRayMode !== 'tracked-pointer' || !ray) return null;
     const g = src.gripSpace && frame.getPose(src.gripSpace, space), m = g ? HANDS.mulM(G, g.transform.matrix) : ray.m, side = left ? -1 : 1, back = g ? [m[0] * side, m[1] * side, m[2] * side] : [ray.m[4], ray.m[5], ray.m[6]];
     const W = HANDS.frame(ray.d, [0, 1, 2].map(i => back[i] * .75 + ray.m[4 + i] * .65), [0, 0, 0]), k = [-.004 * side, .026, .078], b = src.gamepad.buttons, H = HANDS.POSES;
     for (let i = 0; i < 3; i++) W[12 + i] = m[12 + i] + W[i] * k[0] + W[4 + i] * k[1] + W[8 + i] * k[2];
     const busy = ['board', 'spot'].includes(ray.hit.kind) || ray.hit.kind === 'floor' && ray.hit.ok, want = blend(blend(busy ? H.point : H.open, H.press, b[0]?.value || 0), H.fist, b[1]?.value || 0);
-    const q = held[src.handedness] = held[src.handedness] ? blend(held[src.handedness], want, 1 - Math.exp(-16 * dt)) : want, J = HANDS.pose(q, W, left); return { bones: HANDS.bones(J, left), tip: [J[9][12], J[9][13], J[9][14]] };
+    const q = held[src.handedness] = held[src.handedness] ? blend(held[src.handedness], want, 1 - Math.exp(-16 * dt)) : want, J = HANDS.pose(q, W, left); return { bones: Object.assign(HANDS.bones(J, left), { left }), tip: [J[9][12], J[9][13], J[9][14]] };
   };
   const build = (rays, dark) => {
     V = []; const eye = [head.x, head.y, head.z], face = p => { const f = unit(sub(eye, p)), r = unit(cross(UP, f)); return [r, cross(f, r)]; };
     let hover = null; for (const r of rays) if (r.hit.kind === 'spot') hover = r.hit.spot;
     if (!slab && !game.ended()) for (let s = 0; s < 14; s++) { const p = room.spotAt(s); if (!p) continue; const far = Math.hypot(...sub(p, eye)); if (far < .35) continue; const [r, u] = face(p), now = s === room.stage, size = far * (hover === s ? .021 : now ? .018 : .012) * (now ? 1 + .12 * Math.sin(clock * 3.5) : 1); card(p, r, u, size, size, [...(now ? BRASS : WHITE), game.seen(s) ? .5 : .95], s < 6 ? 3 : 4); if (hover === s) { setLabel(room.title(s)); const h = far * .022; card(along(p, u, -size - h * 1.6), r, u, h * 5.33, h, [1, 1, 1, 1], 2); } }
-    if (slab && board.height) { const h = WIDE * board.height / board.W / 2, p = [slab.x, slab.y, slab.z]; card(p, slab.right, UP, WIDE / 2 + .008, h + .008, [.03, .07, .07, 1], 0); card(p, slab.right, UP, WIDE / 2, h, [1, 1, 1, 1], 1, board.height / board.H);
-      for (const r of rays) if (r.hit.kind === 'board' && r.hit.key) { const b = r.hit.key, s = WIDE / board.W, q = along(along(p, slab.right, (b.x + b.w / 2 - board.W / 2) * s), UP, (board.height / 2 - b.y - b.h / 2) * s); card(q, slab.right, UP, b.w * s / 2, b.h * s / 2, [1, 1, 1, .2], 0); } }
+    if (slab && board.height) { const h = WIDE * board.height / board.W / 2, p = [slab.x, slab.y, slab.z]; card(p, slab.right, UP, WIDE / 2, h, [1, 1, 1, 1], 1, board.height / board.H);
+      for (const r of rays) if (r.hit.kind === 'board' && r.hit.key) { const b = r.hit.key, s = WIDE / board.W, q = along(along(p, slab.right, (b.x + b.w / 2 - board.W / 2) * s), UP, (board.height / 2 - b.y - b.h / 2) * s); card(q, slab.right, UP, b.w * s / 2, b.h * s / 2, [1, 1, 1, .35], 0); } }
     for (const r of rays) {
       const { hit: h } = r, end = along(r.o, r.d, Math.min(h.t, 6)), w = unit(cross(r.d, sub(eye, r.o))).map(v => v * .0016), on = h.kind === 'spot' || h.kind === 'board' || h.kind === 'floor' && h.ok, a = [1, .92, .78, on ? .75 : .3], b = [1, .92, .78, on ? .35 : 0], s = r.tip ? along(r.tip, r.d, .012) : along(r.o, r.d, .06);
       if (r.src.targetRayMode !== 'gaze') { const k = [sub(s, w), s.map((v, i) => v + w[i]), end.map((v, i) => v + w[i]), sub(end, w)]; for (const [i, c] of [[0, a], [1, a], [2, b], [0, a], [2, b], [3, b]]) vert(k[i], 0, 0, c, 0); }

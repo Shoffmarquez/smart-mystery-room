@@ -1,7 +1,7 @@
 // Every GPU program. Shared pieces first, then one string per pass.
 const G_HEAD = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D; precision highp sampler3D; precision highp sampler2DShadow; precision highp sampler2DArray; precision highp samplerCube;
-const float PI=3.14159265;
+const float PI=3.14159265, BRIGHT=1.2;
 // Colours are squeezed into 0..1 before storage, so one very bright pixel cannot spoil an average.
 vec3 pack(vec3 c){ c=max(c,0.); return c/(1.+max(c.r,max(c.g,c.b))); }
 vec3 unpack(vec3 c){ return c/max(1.-max(c.r,max(c.g,c.b)),.004); }
@@ -20,7 +20,7 @@ void main(){ vec4 w=model*vec4(p,1.); vp3=w.xyz; vn=mat3(model)*n; vc=c; vt=t; v
 
 // Tileable surface detail, made once at start: colour and roughness in one image, bumps in another.
 const G_SURFACE = G_HEAD + `
-in vec2 uv; layout(location=0) out vec4 A; layout(location=1) out vec4 B; uniform int layer;
+in vec2 uv; layout(location=0) out vec4 A; layout(location=1) out vec4 B; uniform int layer, textureSize_;
 float hs(vec2 p){ uvec2 q=uvec2(ivec2(p)+4096)*uvec2(1597334677u,3812015801u); uint n=(q.x^q.y)*1597334677u; n^=n>>15; n*=2246822519u; n^=n>>13; return float(n>>8)/16777215.; }
 float vn(vec2 x, vec2 per){ vec2 i=floor(x), f=x-i; f=f*f*f*(f*(f*6.-15.)+10.); vec2 a=mod(i,per), b=mod(i+1.,per);
   return mix(mix(hs(a),hs(vec2(b.x,a.y)),f.x),mix(hs(vec2(a.x,b.y)),hs(b),f.x),f.y); }
@@ -30,14 +30,15 @@ vec2 cell(vec2 u, float n){ vec2 x=u*n, i=floor(x), f=x-i; float a=9., b=9.; for
 vec3 mat(vec2 u){
   if(layer==0){ float w=fbm(u,vec2(2,3),4), rings=fract(u.y*9.+w*6.+.5*fbm(u,vec2(5,24),3)); float late=smoothstep(.1,.86,rings)*(1.-smoothstep(.9,1.,rings));
     float fib=vn(u*vec2(14,380),vec2(14,380)), pore=smoothstep(.66,.86,vn(u*vec2(46,512),vec2(46,512)))*(.35+.65*late), broad=fbm(u+.3,vec2(2,5),3);
-    return vec3(.7-.5*pore-.16*late+.12*fib,.42+.3*pore+.12*fib,(1.02-.30*late*late*smoothstep(.3,.7,broad))*(1.-.32*pore)*(.72+.5*broad)*(.84+.3*fib)); }
+    float band=smoothstep(.52,.60,rings)*(1.-smoothstep(.90,.97,rings)); // Painted grain: clean bands, very little speckle
+    return vec3(.7-.12*pore-.14*band+.04*fib,.45+.1*pore,(1.08-.26*band)*(1.-.06*pore)*(.88+.22*broad)*(.96+.08*fib)); }
   if(layer==1){ float a=fbm(u,vec2(4),4), b=fbm(u,vec2(90),3); return vec3(a*.5+b*.55,.45+.2*b,.97+.03*a+.03*b); }
   if(layer==2){ vec2 q=u*48.; float over=mod(floor(q.x)+floor(q.y),2.); vec2 f=fract(q)-.5; float x=sqrt(max(0.,1.-3.6*f.y*f.y))*(over>.5?1.:.55), y=sqrt(max(0.,1.-3.6*f.x*f.x))*(over>.5?.55:1.); float h=max(x,y), z=vn(u*300.,vec2(300)); return vec3(h*.8+z*.2,.55,.5+.5*h+.24*(z-.5)+.2*(fbm(u,vec2(6),3)-.5)); }
   if(layer==3){ vec2 c=cell(u+.012*fbm(u,vec2(9),3),46.); float e=smoothstep(0.,.3,c.y-c.x), a=fbm(u,vec2(3),4); return vec3(e*.75+.25*a,.62-.25*e+.2*a,(.62+.38*e)*(.75+.5*a)); }
   if(layer==4){ float a=fbm(u,vec2(3),5), s=0.; for(int i=0;i<3;i++){ vec2 k=vec2(i==1?3:210,i==1?210:3+i); s+=smoothstep(.93,1.,vn(u*k+float(i*9),k)); } return vec3(.6-.12*s+.05*a,.38+.34*a+.18*s,.94+.1*a); }
   float a=fbm(u,vec2(3),5), b=fbm(u,vec2(70),2); return vec3(b*.35+.3,.36+.36*a,.93+.12*a);
 }
-void main(){ vec3 a=mat(uv); float e=1./1024., k=layer==0?2.2:layer==1?1.6:layer==2?2.6:layer==3?3.2:layer==4?.8:1.;
+void main(){ vec3 a=mat(uv); float e=1./float(textureSize_), k=layer==0?2.2:layer==1?1.6:layer==2?2.6:layer==3?3.2:layer==4?.8:1.;
   vec2 d=vec2(mat(uv-vec2(e,0)).x-mat(uv+vec2(e,0)).x,mat(uv-vec2(0,e)).x-mat(uv+vec2(0,e)).x)*k;
   vec3 tone=vec3(a.z); if(layer==0) tone=pow(vec3(max(a.z,.05)),vec3(.92,1.05,1.2));
   A=vec4(clamp(tone*.5,0.,1.),a.y); B=vec4(clamp(d*.5+.5,0.,1.),a.x,1.); }`;
@@ -87,7 +88,7 @@ uniform sampler2DArray pics, surfA, surfB; uniform samplerCube env; uniform samp
 #ifdef FAST
 ${G_FILM}
 // Headsets draw straight to their own screen, so the film response happens here instead of in a later pass.
-vec4 emit(vec3 c, float a){ return vec4(srgb(film(c*1.42/max(a,.001)))*a+(ign(gl_FragCoord.xy)-.5)*.006*a,a); }
+vec4 emit(vec3 c, float a){ return vec4(srgb(film(c*BRIGHT/max(a,.001)))*a+(ign(gl_FragCoord.xy)-.5)*.006*a,a); }
 #else
 vec4 emit(vec3 c, float a){ return vec4(pack(c),a); }
 #endif
@@ -128,20 +129,22 @@ void main(){ float jitter=1.;
   else if(m==6.){ L=0.; sc=vec2(.45,2.4); rough=.26; vary=.42; bump=.3; a*=vec3(.74,.84,.95);
     float w=.15, row=floor(vp3.x/w), off=h1(vec3(row,3.,1.))*2.4, seg=floor((vp3.z+off)/1.9), k=h1(vec3(row,seg,7.)); vec2 e=vec2(fract(vp3.x/w)-.5,fract((vp3.z+off)/1.9)-.5);
     vec2 g=vec2(smoothstep(.476,.5,abs(e.x)),smoothstep(.498,.5,abs(e.y))); push=vec3(sign(e.x)*g.x,0.,sign(e.y)*g.y)*.5+vec3(k-.5,0.,h1(vec3(seg,row,2.))-.5)*.012; dark=1.-.72*max(smoothstep(.488,.497,abs(e.x)),g.y);
-    uv+=vec2(k*5.3,k*3.1); a*=mix(vec3(.62,.60,.58),vec3(1.2,1.18,1.16),h1(vec3(seg,row,11.))); }
-  else if(m==7.){ L=0.; sc=vec2(.5,2.7); rough=.38; vary=.4; bump=.35; a*=vec3(.95,1.06,1.18); float g=an.x>.5?vp3.z:vp3.x; if(an.y<.5){ float id=floor(g/.64); vec2 q=vec2((fract(g/.64)-.5)*.64,vp3.y-.53); vec2 d=abs(q)-vec2(.215,.27); float s=max(d.x,d.y); vec3 dir=d.x>d.y?(an.x>.5?vec3(0,0,1):vec3(1,0,0))*sign(q.x):vec3(0,sign(q.y),0);
+    uv+=vec2(k*5.3,k*3.1); a*=mix(vec3(.80,.78,.76),vec3(1.15),h1(vec3(seg,row,11.))); }
+  else if(m==7.){ L=0.; sc=vec2(.5,2.7); rough=.45; vary=.2; bump=.12; float g=an.x>.5?vp3.z:vp3.x; if(an.y<.5){ float id=floor(g/.64); vec2 q=vec2((fract(g/.64)-.5)*.64,vp3.y-.53); vec2 d=abs(q)-vec2(.215,.27); float s=max(d.x,d.y); vec3 dir=d.x>d.y?(an.x>.5?vec3(0,0,1):vec3(1,0,0))*sign(q.x):vec3(0,sign(q.y),0);
       push=dir*(.75*smoothstep(-.075,-.07,s)*(1.-smoothstep(-.014,-.008,s))-1.1*smoothstep(0.,.004,s)*(1.-smoothstep(.012,.018,s))); dark=1.-.55*smoothstep(-.012,-.002,s)*(1.-smoothstep(.0,.008,s)); bool stile=s>.016&&d.x>d.y||s<=.016;
       if(stile){ uv=uv.yx; ux=ux.yx; uy=uy.yx; } uv+=vec2(id*1.37,id*2.31+(stile?0.:.7)); } }
   else if(m==8.){ L=5.; sc=vec2(6.); rough=.36; thru=.75; a*=mix(1.35,.8,smoothstep(.0,.02,vt.y))*(.8+.5*vt.x); }
-  else if(m==9.){ L=3.; sc=vec2(3.2); rough=.42; vary=.4; bump=.7; }
+  else if(m==9.){ L=5.; sc=vec2(3.); rough=.5; vary=.2; bump=.25; }
   else if(m==32.){ rough=.14; vary=.2; bump=.12; sp=.045; }
   else if(m==33.){ rough=.4; vary=.35; bump=.5; sc=vec2(4.); }
-  else if(m==34.){ L=2.; sc=vec2(9.); rough=.68; bump=.5; vec3 k=floor(vp3*vec3(31.,2.3,0.)); a=mix(vec3(dot(a,vec3(.3,.6,.1))),a,.72)*mix(.32,.75,h1(k+.5))*mix(.8,1.1,smoothstep(.0,.03,abs(fract(vp3.y/.44)-.5))); }
+  else if(m==34.){ L=2.; sc=vec2(9.); rough=.68; bump=.5; vec3 k=floor(vp3*vec3(31.,2.3,0.)); a*=mix(.75,1.1,h1(k+.5))*mix(.8,1.1,smoothstep(.0,.03,abs(fract(vp3.y/.44)-.5))); }
   else if(m==36.){ L=2.; sc=vec2(6.); rough=.95; bump=.6; thru=.6; fuzz=.3; }
-  else if(m==29.){ L=2.; sc=vec2(6.); rough=1.; bump=1.; fuzz=.6; vec3 t=textureGrad(pics,vec3(vt,14.),tx,ty).rgb; a=t*t; a=mix(vec3(dot(a,vec3(.3,.6,.1))),a,.78)*.8*(.8+.4*h1(floor(vp3*260.))); }
-  else if(m>=10.&&m<29.){ float l=m-10.; if(l==9.&&length(vt-.5)>.499) discard; vec3 t=textureGrad(pics,vec3(vt,l),tx,ty).rgb; a=t*t; pic=true; rough=l==0.?.16:l==13.||l==12.||l==11.?.35:l==1.?.95:.7; sc=vec2(1.5); bump=l==1.?.0:.15; }
+  else if(m==29.){ L=2.; sc=vec2(6.); rough=1.; bump=1.; fuzz=.6; vec3 t=textureGrad(pics,vec3(vt,14.),tx,ty).rgb; a=t*t; a*=(.85+.3*h1(floor(vp3*260.))); }
+  else if(m>=10.&&m<29.){ float l=m-10.; if(l==9.&&length(vt-.5)>.499) discard; vec3 t=textureGrad(pics,vec3(vt,l),tx,ty).rgb; a=t*t; a*=mix(.3,1.,smoothstep(.02,.35,dot(a,vec3(.3,.6,.1)))); pic=true; rough=l==0.?.3:l==13.||l==12.||l==11.?.35:l==1.?.95:.88; sc=vec2(1.5); bump=l==1.?.0:.15; }
+  // Friendlier colours: lighter and a little stronger.
+  if(metal<.5&&!pic&&m!=30.&&m!=31.){ float g=dot(a,vec3(.3,.6,.1)); a=max(mix(vec3(g),a,1.22),0.); }
   if(m!=30.&&m!=31.){ vec4 A=textureGrad(surfA,vec3(uv*sc,L),ux*sc,uy*sc), B=textureGrad(surfB,vec3(uv*sc,L),ux*sc,uy*sc);
-    a*=A.rgb*2.; rough=clamp(rough+(A.a-.5)*vary,.06,1.);
+    a*=mix(vec3(1.),A.rgb*2.,m==7.?.35:1.); rough=clamp(rough+(A.a-.5)*vary,.06,1.);
     vec2 n=(B.xy*2.-1.)*bump; vec3 p2=cross(py,N), p1=cross(N,px), T=p2*ux.x+p1*uy.x, W=p2*ux.y+p1*uy.y; float q=1./sqrt(max(max(dot(T,T),dot(W,W)),1e-24)); vec3 K=N; N=normalize(N+(T*q*n.x+W*q*n.y)+push); if(dot(N,V)<.02) N=normalize(N+V*(.03-dot(N,V))); a*=dark*mix(1.,.55+.45*smoothstep(0.,.7,B.z),pic?0.:L==1.?.18:.6);
     vec3 dn=fwidth(N); rough=sqrt(rough*rough+min(.12,dot(dn,dn)*.35)); }
   float nv=clamp(dot(N,V),.001,1.); vec3 R=reflect(-V,N);
@@ -149,14 +152,14 @@ void main(){ float jitter=1.;
   float al=max(rough*rough,.003), a2=al*al; vec3 F0=mix(vec3(sp),a,metal), dif=vec3(0.), spec=vec3(0.), Li; float nl;
   #define ADD(E,D) { vec3 e_=(E); nl=max(dot(N,D),0.); dif+=e_*(nl+thru*.55*max(dot(-N,D),0.)); vec3 H=normalize(D+V); float nh=max(dot(N,H),0.), d_=nh*nh*(a2-1.)+1., k_=al*.5+.0001; spec+=e_*nl*a2/(4.*d_*d_)/((nl*(1.-k_)+k_)*(nv*(1.-k_)+k_))*(F0+(1.-F0)*pow(1.-max(dot(H,V),0.),5.)); }
   vec3 q=vp3+(back?-G:G)*.02; if(m==36.||m==8.) q+=SUN*.03;
-  Li=LAMP-vp3; float d2=dot(Li,Li); Li/=sqrt(d2); vec3 lampC=vec3(1.,.62,.32)*10.5*mix(.26,1.,smoothstep(-.05,.35,Li.y))/(d2*.62+.95)*lampAt(q,jit);
+  Li=LAMP-vp3; float d2=dot(Li,Li); Li/=sqrt(d2); vec3 lampC=vec3(1.,.81,.60)*12.*mix(.26,1.,smoothstep(-.05,.35,Li.y))/(d2*.62+.95)*lampAt(q,jit);
   { vec3 s0=spec; ADD(lampC,Li) spec=mix(s0,spec,smoothstep(.1,.3,rough)); }
   if(vp3.x>-4.05) ADD(vec3(1.,.63,.36)*15.*(dot(N,SUN)>0.||thru>0.?sunAt(q,jit):0.),SUN)
   float seen=windowFacing(vp3,N); if(seen>.0005||thru>0.) { float s=skyAt(q,jit); dif+=vec3(.66,.80,1.)*13.*(seen+thru*.5*windowFacing(vp3,-N))*s; }
   Li=vec3(-3.68,1.05,2.08)-vp3; d2=dot(Li,Li); if(d2<6.){ Li/=sqrt(d2); ADD(vec3(1.,.66,.34)*.42/(d2+.02)*smoothstep(.12,.5,Li.y)*smoothstep(6.,3.,d2),Li) }
   if(screen>.01){ Li=vec3(2.6,1.7,-2.95)-vp3; d2=dot(Li,Li); Li/=sqrt(d2); ADD(vec3(.42,.95,.9)*screen*.8*max(-Li.z,0.)/(d2+.4),Li) }
   if(doorway>.01){ Li=vec3(0.,1.4,-3.5)-vp3; d2=dot(Li,Li); Li/=sqrt(d2); ADD(vec3(1.,.74,.42)*doorway*7./(d2+.6),Li) }
-  vec3 amb=bounce(vp3+N*.25,N)*probeOn*1.2+vec3(.02,.02,.022); if(vp3.z<-3.27) amb=vec3(1.2,.86,.52)*(.25+doorway);
+  vec3 amb=bounce(vp3+N*.25,N)*probeOn*1.25+vec3(.05,.05,.06); if(vp3.z<-3.27) amb=vec3(1.2,.86,.52)*(.25+doorway);
 #ifdef PROBE
   o=vec4(min(a*mix(dif+amb,(dif+amb)*.6,metal),vec3(60.)),1.); return;
 #endif
@@ -224,7 +227,7 @@ const G_FINAL = G_HEAD + `
 in vec2 uv; out vec4 o; uniform sampler2D scene, bloom, air; uniform vec2 size; uniform float bloomOn, seed;
 ${G_FILM}
 void main(){ vec3 c=unpack(texture(scene,uv).rgb); if(bloomOn>.5) c=mix(c,texture(bloom,uv).rgb*.42,.09); float f=texture(air,uv).g; c+=vec3(1.,.66,.40)*f*f*.85;
-  vec2 q=uv-.5; c*=1.-.42*dot(q,q)*1.4; c=film(c*1.42); c=srgb(c); float n=h1(vec3(gl_FragCoord.xy,seed)); o=vec4(c+(n-.5)*.018,1.); }`;
+  vec2 q=uv-.5; c*=1.-.42*dot(q,q)*1.4; c=film(c*BRIGHT); c=srgb(c); float n=h1(vec3(gl_FragCoord.xy,seed)); o=vec4(c+(n-.5)*.018,1.); }`;
 
 const G_DUST_V = G_HEAD + G_LIGHT + `
 uniform mat4 vp; uniform float tick, tall; out float v; float r(float n){ return fract(sin(n*12.9898)*43758.5453); }
@@ -238,4 +241,4 @@ const G_FIRST = G_HEAD + `in vec2 vt; flat in float vm; out vec4 o; void main(){
 const G_UI_V = `#version 300 es
 layout(location=0) in vec3 p; layout(location=1) in vec2 t; layout(location=2) in vec4 c; layout(location=3) in float k; uniform mat4 vp; out vec2 vt; out vec4 vc; flat out float vk; void main(){ vt=t; vc=c; vk=k; gl_Position=k>4.5?vec4(p.xy,0.,1.):vp*vec4(p,1.); }`;
 const G_UI_F = G_HEAD + `in vec2 vt; in vec4 vc; flat in float vk; out vec4 o; uniform sampler2D board, tip;
-void main(){ float a=vc.a; vec3 c=vc.rgb; if(vk==1.) c*=texture(board,vt).rgb; else if(vk==2.) c*=texture(tip,vt).rgb; else if(vk==3.||vk==4.){ float r=length(vt-.5)*2., w=fwidth(r); a*=smoothstep(1.,1.-w*1.5,r); if(vk==3.){ float in_=smoothstep(.62-w*1.5,.62,r); a*=mix(.18,1.,in_); } } o=vec4(c*a,a); }`;
+void main(){ float a=vc.a; vec3 c=vc.rgb; if(vk==1.||vk==2.){ vec4 t=vk==1.?texture(board,vt):texture(tip,vt); c*=t.rgb; a*=t.a; } else if(vk==3.||vk==4.){ float r=length(vt-.5)*2., w=fwidth(r); a*=smoothstep(1.,1.-w*1.5,r); if(vk==3.){ float in_=smoothstep(.62-w*1.5,.62,r); a*=mix(.18,1.,in_); } } o=vec4(c*a,a); }`;

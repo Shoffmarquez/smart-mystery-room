@@ -20,7 +20,7 @@ A 3D mystery room that teaches SMART objectives. It's New Year's Eve, the party 
 | `web/sound.js` | Sound effects and the music, all generated, no audio files |
 | `web/log.js` | The log of VR steps and errors, kept in the browser. Save or copy it with the Log button |
 | `web/vr.js`, `web/board.js` | VR: headset, controllers, and the panel that floats in the room |
-| `web/hands.js` | The hands seen in VR: their shape, skin, finger poses and tracking |
+| `web/hands.js` | The cartoon gloves seen in VR: their shape, colours, outline, finger poses and tracking |
 | `web/pictures.js` | Everything printed: posters, screen, rug, view from the window |
 | `web/main.js`, `web/index.html`, `web/style.css` | Page, panels and controls |
 

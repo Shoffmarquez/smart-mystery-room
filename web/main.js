@@ -12,7 +12,7 @@ async function start(saved) {
   } catch (e) { console.error(e); log('ERROR starting the game', e); }
   if (!room || !view) { $('intro-text').textContent = 'This game needs 3D graphics (WebGL 2), and this browser has them switched off or missing. Try a current version of Chrome, Edge, Firefox or Safari.'; $('enter').hidden = true; return; }
   // Lettering on the walls needs its fonts first, but a slow network must not hold up the game.
-  await Promise.race([Promise.all(['60px Kalam', '60px Gloock', '600 60px Figtree'].map(f => document.fonts.load(f))).catch(() => {}), new Promise(r => setTimeout(r, 2500))]);
+  await Promise.race([Promise.all(['60px "Patrick Hand"', '600 60px Fredoka', '500 60px Nunito', '600 60px Nunito', '700 60px Nunito'].map(f => document.fonts.load(f))).catch(() => {}), new Promise(r => setTimeout(r, 2500))]);
   let vr = null;
   // In a headset the pictures are redrawn one per frame, so the view never stalls.
   const waiting = [], paintNext = () => { if (!waiting.length) return; const l = waiting.shift(); if (l < 0) view.finishPictures(); else view.setPicture(l, drawPicture(l, room)); };
@@ -95,7 +95,7 @@ async function start(saved) {
     el('p', { textContent: room.lesson(s) }),
     el('blockquote', {}, el('b', { textContent: 'The objective now' }), el('p', { textContent: room.objective(s + 1) })),
     el('div', { className: 'work' }, el('b', { textContent: `Page ${s + 1} of your gift` }), el('p', { textContent: room.page(s) }), el('p', { textContent: room.atWork(s) })),
-    el('div', { className: 'work' }, el('b', { textContent: 'True story' }), el('p', { textContent: room.story(s) })),
+    el('div', { className: 'work fun' }, el('b', { textContent: 'True story' }), el('p', { textContent: room.story(s) })),
   ];
   const solved = s => {
     sound.play('solve'); if (s === 1) sound.play('creak'); if (s === 2) sound.play('slide'); if (s === 4) sound.play('strike');
@@ -113,10 +113,10 @@ async function start(saved) {
     for (const c of list) body.append(el('h3', { textContent: room.title(c) }), ...clue(c));
   };
 
-  let tone = 1; try { tone = (localStorage.getItem('smart-room-hands') ?? 1) % HANDS.TONES.length || 0; } catch {}
+  let tone = 0; try { tone = (localStorage.getItem('smart-room-gloves') ?? 0) % HANDS.TONES.length || 0; } catch {}
   const vrHelp = () => {
     heading('In the headset'); const leave = el('button', { type: 'button', className: 'quiet', textContent: 'Leave VR' }), tunes = el('button', { type: 'button', className: 'quiet', textContent: music.textContent }), on = el('button', { type: 'button', textContent: 'Look around' });
-    const skin = el('button', { type: 'button', className: 'quiet', textContent: 'Skin tone' }); skin.onclick = () => { tone = (tone + 1) % HANDS.TONES.length; try { localStorage.setItem('smart-room-hands', tone); } catch {} };
+    const skin = el('button', { type: 'button', className: 'quiet', textContent: 'Glove colour' }); skin.onclick = () => { tone = (tone + 1) % HANDS.TONES.length; try { localStorage.setItem('smart-room-gloves', tone); } catch {} };
     leave.onclick = () => vr.leave(); on.onclick = closePanel; tunes.onclick = () => { music.click(); tunes.textContent = music.textContent; };
     if (room.stage === 0 && !seen.size) body.append(el('p', { textContent: 'New Year\u2019s Eve, 4:40 pm. The party is upstairs, the smart lock has shut the door, and your gift to the team isn\u2019t finished.' }));
     if ($('goal').textContent) body.append(el('p', { className: 'next', textContent: $('goal').textContent }));
