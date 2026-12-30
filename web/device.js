@@ -1,5 +1,5 @@
 // What the player is holding, how large pictures may be on it, and lettering that fits. Shared by every training.
-const HAND = '"Patrick Hand","Segoe Print","Bradley Hand",cursive', SANS = '"Nunito","Segoe UI",system-ui,sans-serif', SHOW = '"Fredoka","Trebuchet MS",sans-serif';
+const HAND = '"Patrick Hand","Segoe Print","Bradley Hand",cursive', SANS = '"Nunito","Segoe UI",system-ui,sans-serif', SHOW = '"Fredoka","Trebuchet MS",sans-serif', BOLD = '"Archivo",Arial,sans-serif';
 // Sharper pictures and surfaces where there is memory for them: a computer, then a headset, then a phone.
 const HEADSET = /OculusBrowser|Quest/.test(navigator.userAgent), APPLE = /iPhone|iPad|iPod/.test(navigator.userAgent) || /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1 || location.hash === '#simple', PHONE = !HEADSET && (APPLE || matchMedia('(pointer:coarse)').matches);
 // Phones close a page that uses too much memory, without warning. So a phone starts light, and if its last visit

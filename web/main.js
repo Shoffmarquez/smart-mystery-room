@@ -17,7 +17,7 @@ async function start(saved) {
   if (!room || !view) { $('intro-text').textContent = 'This game needs 3D graphics (WebGL 2), and this browser has them switched off or missing. Try a current version of Chrome, Edge, Firefox or Safari.'; $('enter').hidden = true; return; }
   log('step 4: graphics ready');
   // Lettering on the walls needs its fonts first, but a slow network must not hold up the game.
-  await Promise.race([Promise.all(['60px "Patrick Hand"', '600 60px Fredoka', '500 60px Nunito', '600 60px Nunito', '700 60px Nunito'].map(f => document.fonts.load(f))).catch(() => {}), new Promise(r => setTimeout(r, 2500))]);
+  await Promise.race([Promise.all(['400 60px Archivo', '700 60px Archivo', '900 60px Archivo', '60px "Patrick Hand"', '600 60px Fredoka', '500 60px Nunito', '600 60px Nunito', '700 60px Nunito'].map(f => document.fonts.load(f))).catch(() => {}), new Promise(r => setTimeout(r, 2500))]);
   let vr = null;
   // In a headset the pictures are redrawn one per frame, so the view never stalls.
   const waiting = [], paintNext = () => { if (!waiting.length) return; const l = waiting.shift(); if (l < 0) view.finishPictures(); else view.setPicture(l, drawPicture(l, room)); };

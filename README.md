@@ -58,21 +58,21 @@ Give it a folder in `trainings/` and an entry in `trainings/menu.json`, which is
 | `trainings/` | The menu, and the questions, wording and scenarios of each training |
 | `content.blood`, `game.blood` | Puzzle shape and rules, walking, camera |
 | `drill.blood`, `hall.blood` | The fire training: its rules, and the hall, extinguishers and burning objects |
-| `web/fire/` | The fire training: page, posters, flames and spray, controls |
+| `web/fire/` | The fire training: page, posters, safety signs, flames and spray, controls |
 | `coach.blood` | The checks on the player's own objective |
 | `scene.blood` | The room's 3D shapes, and the furniture for each kind of workplace |
 | `api.blood` | The functions the page calls |
 | `game_tests.blood`, `drill_tests.blood`, `check.mjs`, `check-fire.mjs` | Automatic tests of the rules, of every scenario, and of every fire with every extinguisher |
 | `web/shell.js`, `web/device.js` | What every training's page shares: the log window, VR notes, and settings for each kind of device |
 | `web/ask.js`, `web/story.js` | The opening questions, and turning the answers into a scenario |
-| `web/menu.html` | The page that lists the trainings |
+| `web/menu.html`, `web/hall.jpg` | The page that lists the trainings, and its blurred backdrop |
 | `web/pictures.js` | Everything printed: posters, screen, rug, view from the window |
 | `web/render.js`, `web/shaders.js` | Light, reflections, glass and materials |
 | `web/plain.js` | The simpler drawing that iPhones need |
 | `web/vr.js`, `web/board.js`, `web/hands.js` | VR: headset, the floating panel, the cartoon gloves |
 | `web/sound.js` | Sound effects and music, all generated, no audio files |
 | `web/log.js` | The log of steps and errors, kept in the browser. Save or copy it with the Log button |
-| `web/main.js`, `web/index.html`, `web/style.css` | Page, panels and controls |
+| `web/main.js`, `web/index.html`, `web/style.css` | Page, panels and controls. `web/style.css` holds the look every training shares |
 
 ## Build and test
 

@@ -15,9 +15,6 @@ async function openDrill(bytes, rules) {
     mesh() {
       const cap = 3000000, p = need(cap * 4), n = x.sr_d_build(p, cap, ranges, PARTS * 2) >>> 0; if (n > cap) throw new Error('hall too large');
       const verts = f32(p, n).slice(), out = { verts, ranges: new Uint32Array(x.memory.buffer, ranges, PARTS * 2).slice() }; x.blood_free(p, cap * 4);
-      // The hall is the same building as the first training's office, painted for its own job.
-      const near = (a, b) => Math.abs(a - b) < .001, paints = [[[.17, .50, .47], 3, [.20, .33, .44]]];
-      for (let i = 6; i < verts.length; i += 12) for (const [a, m, b] of paints) if (verts[i + 5] === m && near(verts[i], a[0]) && near(verts[i + 1], a[1]) && near(verts[i + 2], a[2])) { verts[i] = b[0]; verts[i + 1] = b[1]; verts[i + 2] = b[2]; }
       return out;
     },
     frame(fwd, side, dt, aspect, sx, sy) { x.sr_d_frame(g, fwd, side, dt, aspect, sx, sy, cam, 20, parts, PARTS * 20); return { cam: f32(cam, 20), parts: f32(parts, PARTS * 20) }; },

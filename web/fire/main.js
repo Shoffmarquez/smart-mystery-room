@@ -31,7 +31,7 @@ async function start() {
   } catch (e) { console.error(e); log('ERROR starting the game', e); }
   if (!room || !view) { $('intro-text').textContent = 'This game needs 3D graphics (WebGL 2), and this browser has them switched off or missing. Try a current version of Chrome, Edge, Firefox or Safari.'; $('enter').hidden = true; return; }
   log('step 4: graphics ready');
-  await Promise.race([Promise.all(['600 60px Fredoka', '600 60px Nunito', '700 60px Nunito'].map(f => document.fonts.load(f))).catch(() => {}), new Promise(r => setTimeout(r, 2500))]);
+  await Promise.race([Promise.all(['400 60px Archivo', '600 60px Archivo', '700 60px Archivo', '800 60px Archivo', '900 60px Archivo'].map(f => document.fonts.load(f))).catch(() => {}), new Promise(r => setTimeout(r, 2500))]);
 
   // ── Where the player is in the training ──
   let vr = null, playing = false, ended = false, panel = null, phase = 0, shown = false, tone = 0, aimed = false, wary = 0, quiet = 0, before = performance.now();
@@ -161,7 +161,7 @@ async function start() {
     if (phase >= PHASE.OUT && !shown && s.since > (phase === PHASE.FAILED ? s.reason === 3 ? 3 : 1.7 : phase === PHASE.LEFT ? 1.3 : 1.6)) { shown = true; openPanel(-20); }
     if (phase === PHASE.FIGHTING && Math.abs(s.hit[1] - s.base[1]) < .26 && Math.abs(s.hit[0]) < s.base[0] + .3) aimed = true;
     refresh(); if (phase !== PHASE.PULLING && phase !== PHASE.FIGHTING) return null;
-    return { at: [0, 2.12, 1.7], text: coach(), bars: phase === PHASE.FIGHTING ? [[Math.min(1, s.burning * 1.3), FIRE], [s.charge, TANK]] : [] };
+    return { at: [0, 2.36, 1.7], text: coach(), bars: phase === PHASE.FIGHTING ? [[Math.min(1, s.burning * 1.3), FIRE], [s.charge, TANK]] : [] };
   };
   let boomed = false;
   const showCoach = c => { const box = $('coach'); if (box.hidden !== !c) box.hidden = !c; if (!c) { $('say').hidden = true; return; } if ($('say').textContent !== c.text) $('say').textContent = c.text; $('say').hidden = !c.text; const m = c.bars.length > 0; $('meters').hidden = !m; if (m) { $('left-fire').style.width = c.bars[0][0] * 100 + '%'; $('left-tank').style.width = c.bars[1][0] * 100 + '%'; } };

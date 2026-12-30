@@ -35,4 +35,4 @@ for (const t of menu.trainings) {
   const roles = [['exec', 'Executives'], ['ops', 'Operations'], ['service', 'Service teams']].map(([id, name]) => `<div><h3>${name}</h3><ul>${cases.filter(c => c.role === id).map(c => `<li><a href="${t.folder}/?case=${c.id}">${safe(c.name)}</a> ${safe(c.line)}</li>`).join('')}</ul></div>`).join('');
   cards.push(card(t, `<details><summary>Or go straight to a story</summary><div class="stories">${roles}</div></details>`));
 }
-writeFileSync('docs/index.html', read('menu.html').replaceAll('<!--TITLE-->', safe(menu.title)).replaceAll('<!--INTRO-->', safe(menu.intro)).replace('<!--CARDS-->', () => cards.join('\n'))); writeFileSync('docs/.nojekyll', '');
+writeFileSync('docs/index.html', read('menu.html').replaceAll('<!--TITLE-->', safe(menu.title)).replaceAll('<!--INTRO-->', safe(menu.intro)).replace('/*HALL*/', () => 'data:image/jpeg;base64,' + readFileSync('web/hall.jpg', 'base64')).replace('<!--CARDS-->', () => cards.join('\n'))); writeFileSync('docs/.nojekyll', '');

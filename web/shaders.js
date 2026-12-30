@@ -114,7 +114,7 @@ void main(){ float jitter=1.;
 #endif
   vec3 V=eye-vp3; float far=length(V); V/=far; vec3 G=normalize(vn); bool back=dot(G,V)<0.; vec3 N=back?-G:G; float m=floor(vm+.5);
   vec3 px=dFdx(vp3), py=dFdy(vp3), an=abs(G); vec2 tx=dFdx(vt), ty=dFdy(vt);
-  bool world=m==3.||m==6.||m==29.||m==7.;
+  bool world=m==37.||m==38.||m==3.||m==6.||m==29.||m==7.;
   vec2 uv=!world?vt:an.y>.6?vp3.zx:an.x>.6?vp3.zy:vp3.xy, ux=!world?tx:an.y>.6?px.zx:an.x>.6?px.zy:px.xy, uy=!world?ty:an.y>.6?py.zx:an.x>.6?py.zy:py.xy;
   float jit=ign(gl_FragCoord.xy)*6.283*jitter;
   if(m>=40.){ float l=m-40.; if(l==8.&&length(vec2(fract(vt.x*5.),vt.y)-.5)>.49) discard;
@@ -138,6 +138,10 @@ void main(){ float jitter=1.;
       push=dir*(.75*smoothstep(-.075,-.07,s)*(1.-smoothstep(-.014,-.008,s))-1.1*smoothstep(0.,.004,s)*(1.-smoothstep(.012,.018,s))); float pf=length(px)+length(py); push*=min(1.,.03/max(pf,1e-5)); dark=1.-.55*smoothstep(-.012-pf,-.002,s)*(1.-smoothstep(.0,.008+pf,s))*min(1.,.03/max(pf,1e-5)); bool stile=s>.016&&d.x>d.y||s<=.016;
       if(stile){ uv=uv.yx; ux=ux.yx; uy=uy.yx; } uv+=vec2(id*1.37,id*2.31+(stile?0.:.7)); } }
   else if(m==8.){ L=5.; sc=vec2(6.); rough=.36; thru=.75; a*=mix(1.35,.8,smoothstep(.0,.02,vt.y))*(.8+.5*vt.x); }
+  else if(m==37.){ sc=vec2(.55); rough=.5; vary=.6; bump=.55; // Concrete, cast in slabs, worn smooth on the floor
+    float pf=length(px)+length(py); vec2 g=an.y>.6?vp3.xz:vec2(an.x>.6?vp3.z:vp3.x,9.), e=min(fract(g/1.6),1.-fract(g/1.6))*1.6; dark=1.-.6*seam(min(e.x,an.y>.6?e.y:9.),.006,pf); vec4 big=texture(surfA,vec3(uv*.13,1.)), blot=texture(surfA,vec3(uv*.31+.4,5.)); a*=(.62+.76*big.r)*(.55+.9*blot.a); if(an.y>.6) rough=.34; }
+  else if(m==38.){ sc=vec2(1.4); rough=.42; vary=.5; bump=.3; sp=.05; // Ribbed steel sheet
+    float g=an.x>.5?vp3.z:vp3.x, pf=(length(px)+length(py)), w=fract(g/.2), up=smoothstep(.06,.2,w)-smoothstep(.56,.7,w), sl=smoothstep(.06,.11,w)*(1.-smoothstep(.15,.2,w))-smoothstep(.56,.61,w)*(1.-smoothstep(.65,.7,w)); push=(an.x>.5?vec3(0,0,1):vec3(1,0,0))*-sl*.9*min(1.,.03/max(pf,1e-5)); dark=.72+.28*up; float y=an.y>.5?vp3.z:vp3.y; dark*=1.-.3*seam(min(fract(y/1.5),1.-fract(y/1.5))*1.5,.004,pf); }
   else if(m==9.){ L=5.; sc=vec2(3.); rough=.5; vary=.2; bump=.25; }
   else if(m==32.){ rough=.14; vary=.2; bump=.12; sp=.045; }
   else if(m==33.){ rough=.4; vary=.35; bump=.5; sc=vec2(4.); }
@@ -163,7 +167,7 @@ void main(){ float jitter=1.;
   Li=vec3(-3.68,1.05,2.08)-vp3; d2=dot(Li,Li); if(d2<6.){ Li/=sqrt(d2); ADD(vec3(1.,.66,.34)*.42/(d2+.02)*smoothstep(.12,.5,Li.y)*smoothstep(6.,3.,d2),Li) }
   if(screen>.01){ Li=vec3(2.6,1.7,-2.95)-vp3; d2=dot(Li,Li); Li/=sqrt(d2); ADD(vec3(.42,.95,.9)*screen*.8*max(-Li.z,0.)/(d2+.4),Li) }
   if(doorway>.01){ Li=vec3(0.,1.4,-3.5)-vp3; d2=dot(Li,Li); Li/=sqrt(d2); ADD(vec3(1.,.74,.42)*doorway*7./(d2+.6),Li) }
-  if(fire.w>.01){ Li=fire.xyz-vp3; d2=dot(Li,Li); Li/=sqrt(d2); ADD(fireC*fire.w*4.5/(d2+.3),Li) }
+  if(fire.w>.01){ Li=fire.xyz-vp3; d2=dot(Li,Li); Li/=sqrt(d2); ADD(fireC*fire.w*3.6/(d2+.7),Li) }
   vec3 amb=bounce(vp3+N*.25,N)*probeOn*1.25+vec3(.05,.05,.06); if(vp3.z<-3.27) amb=vec3(1.2,.86,.52)*(.25+doorway);
 #ifdef PROBE
   o=vec4(min(a*mix(dif+amb,(dif+amb)*.6,metal),vec3(60.)),1.); return;
@@ -176,7 +180,7 @@ void main(){ float jitter=1.;
 #endif
   vec3 refl=cube(vp3,R,rough); if(metal>.5) refl=min(refl,vec3(1.3)); float so=clamp(pow(nv+ao,exp2(-16.*rough-1.))-1.+ao,0.,1.);
 #ifdef MAIN
-  if(mirrorOn>.5&&m==6.&&an.y>.9){ vec2 s=gl_FragCoord.xy/size+N.xz*vec2(.05,.09); refl=mix(unpack(textureLod(mirror,s,clamp(rough*9.-.6,0.,5.)).rgb),refl,smoothstep(.5,.75,rough)); so=mix(so,1.,.5); }
+  if(mirrorOn>.5&&(m==6.||m==37.)&&an.y>.9){ vec2 s=gl_FragCoord.xy/size+N.xz*vec2(.05,.09); refl=mix(unpack(textureLod(mirror,s,clamp(rough*9.-.6,0.,5.)).rgb),refl,smoothstep(.5,.75,rough)); so=mix(so,1.,.5); }
 #endif
   vec2 ab=envMix(rough,nv);
   if(m==30.){ float f=.05+.95*pow(1.-nv,5.), rim=pow(1.-nv,2.2); if(vp3.x>3.9) f*=.3; vec3 c=refl*f+min(spec,vec3(6.))*.8+vec3(.5,.66,.6)*amb*rim*.25; o=emit(c,clamp(f+rim*.3+.015,0.,1.)); return; }

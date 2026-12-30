@@ -26,6 +26,8 @@ const ENAMEL: f32 = 33.0
 const CLOTHBOUND: f32 = 34.0
 const SHADE: f32 = 35.0
 const DRAPE: f32 = 36.0
+const CONCRETE: f32 = 37.0
+const SHEET: f32 = 38.0
 const PAPER: f32 = 10.0
 const SCREEN: f32 = 40.0
 

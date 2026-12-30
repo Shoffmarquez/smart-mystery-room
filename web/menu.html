@@ -6,22 +6,25 @@
 <meta name="description" content="<!--INTRO-->">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800;900&display=swap">
 <style>
-:root{color-scheme:light;--ink:#2d2a4a;--card:#fff6e3;--coral:#d93a2b}
-*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#7ccfc6;color:var(--ink);font:500 18px/1.55 Nunito,"Segoe UI",system-ui,sans-serif}
-main{width:min(860px,100% - 32px);margin:0 auto;padding:clamp(28px,7vh,72px) 0;display:grid;gap:28px}
-h1,h2,h3,p,ul{margin:0}h1,h2,h3{font-family:Fredoka,"Trebuchet MS",sans-serif;font-weight:600;line-height:1.12;text-wrap:balance}h1{font-size:clamp(38px,7vw,64px)}header{display:grid;gap:14px}header p{max-width:58ch;font-size:20px;font-weight:600}
-article{display:grid;gap:18px;justify-items:start;padding:clamp(22px,4vw,36px);background:var(--card);border:4px solid var(--ink);border-radius:28px;box-shadow:0 8px 0 var(--ink)}h2{font-size:clamp(30px,5vw,42px);color:var(--coral)}article>p{max-width:62ch}
-.facts{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:8px 22px;font-weight:700;font-size:16px}
-.play{font:600 21px/1.2 Fredoka,"Trebuchet MS",sans-serif;padding:14px 28px;border:3px solid var(--ink);border-radius:16px;background:#ffc93c;color:var(--ink);text-decoration:none;box-shadow:0 4px 0 var(--ink)}.play:hover{filter:brightness(1.06)}.play:active{transform:translateY(4px);box-shadow:none}
-details{width:100%}summary{cursor:pointer;font-weight:700;padding:8px 0}.stories{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:20px 26px;padding-top:12px}h3{font-size:20px}.stories ul{list-style:none;padding:0;display:grid;gap:10px;margin-top:9px;font-size:16px;line-height:1.4}.stories a{display:block;color:var(--ink);font-weight:700}
-.more{font-weight:700}:focus-visible{outline:4px solid #1f5fd0;outline-offset:3px;border-radius:8px}
+:root{color-scheme:dark;--soft:#d0d6d5;--rim:#ffffff4d;--shine:linear-gradient(90deg,#00e05a,#19c6dc 55%,#00e05a)}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;color:#fff;font:400 18px/1.55 Archivo,"Helvetica Neue",Arial,sans-serif;background:#050a0b}
+/* A photo of the practice hall, far out of focus. */
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(90deg,#052d1ec7,#050a0bb8 50%,#04303ac7),url(/*HALL*/) center/cover}
+main{width:min(980px,100% - 40px);margin:0 auto;padding:clamp(40px,10vh,110px) 0 64px;display:grid;gap:26px}
+h1,h2,h3,p,ul{margin:0}h1,h2,h3{font-weight:900;line-height:1.04;letter-spacing:-.02em;text-wrap:balance}h1{font-size:clamp(46px,9vw,92px)}header{display:grid;gap:20px;margin-bottom:22px}header p{max-width:56ch;font-size:20px;color:var(--soft)}
+header .sub{font-size:clamp(23px,3.6vw,34px);font-weight:800;line-height:1.15;justify-self:start;background:var(--shine);-webkit-background-clip:text;background-clip:text;color:transparent}
+article{display:grid;gap:20px;justify-items:start;padding:clamp(24px,4vw,40px);background:#0a1517b3;border:1px solid var(--rim);border-radius:30px}h2{font-size:clamp(30px,5vw,46px)}article>p{max-width:64ch;color:var(--soft)}
+.facts{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:10px;font-weight:700;font-size:15px}.facts li{padding:8px 16px;border:1px solid var(--rim);border-radius:99px;background:#ffffff14}
+.play{font-weight:800;font-size:20px;line-height:1.2;padding:17px 30px;border-radius:20px;background:linear-gradient(90deg,#0089a0,#00871d);color:#fff;text-decoration:none}.play::after{content:" \2192"}.play:hover{filter:brightness(1.18)}.play:active{filter:brightness(.88)}
+details{width:100%}summary{cursor:pointer;font-weight:700;padding:8px 0}.stories{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:22px 28px;padding-top:14px}h3{font-size:19px;letter-spacing:0}.stories ul{list-style:none;padding:0;display:grid;gap:11px;margin-top:11px;font-size:16px;line-height:1.4;color:var(--soft)}.stories a{display:block;color:#6fe8b0;font-weight:700}
+.more{color:var(--soft)}:focus-visible{outline:3px solid #6fe3ff;outline-offset:3px;border-radius:8px}
 </style>
 </head>
 <body>
 <main>
-<header><h1><!--TITLE--></h1><p><!--INTRO--></p></header>
+<header><h1><!--TITLE--></h1><p class="sub">Learn it by doing it</p><p><!--INTRO--></p></header>
 <!--CARDS-->
 <p class="more">More trainings will join this page as they're finished.</p>
 </main>

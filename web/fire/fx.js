@@ -22,11 +22,13 @@ void put(vec3 c, float a, float cover){
 #endif
 }
 void main(){ float k=kind.x, s=kind.y; vec2 q=uv*2.-1.; float r=length(q);
-  if(k<.5){ // A tongue of flame: wide at the foot, torn at the tip.
-    float y=uv.y, n=nz(vec2(uv.x*2.6+s*7.,y*2.4-tick*2.1+s*3.)), m=nz(vec2(uv.x*6.-s*5.,y*5.-tick*3.7));
-    float x=q.x+(n-.5)*1.5*y+(m-.5)*.5*y, w=.74*sqrt(clamp(y*6.,0.,1.))*(1.-pow(y,1.5)), d=1.-abs(x)/max(w,.001), a=smoothstep(0.,.22,d)*smoothstep(1.,.86,y);
-    float h=clamp(d*1.25*(1.-y*.8)+(m-.5)*.25,0.,1.); vec3 c=mix(tint.rgb*tint.rgb*.75,tint.rgb,smoothstep(.08,.4,h)); c=mix(c,mix(tint.rgb,vec3(1.,.93,.7),.8)*1.25,smoothstep(.55,.95,h));
-    put(c*FLAME,a*tint.a,.94); return; }
+  if(k<.5){ // One sheet of fire. uv is in metres, tint.a is how tall the fire stands here. Rising, bending noise tears it into tongues and loose licks.
+    float H=max(tint.a,.001), y=uv.y/H, up=uv.y-tick*1.55, x=uv.x+(nz(vec2(uv.x*2.4+s*9.,up*1.7))-.5)*.34*min(y,1.)+(nz(vec2(uv.x*7.-s*5.,up*4.2))-.5)*.09;
+    float a=nz(vec2(x*6.2+s*31.,up*1.55)), b=nz(vec2(x*13.-s*17.,up*3.4-tick*.5)), f=nz(vec2(x*27.+s*7.,up*7.-tick*.9)), n=a*.62+b*.27+f*.11;
+    float d=n*1.5-.12-y*(.62+.38*y)*1.02, edge=smoothstep(.0,.05+.16*b,uv.y)*smoothstep(.03,.14,H), al=smoothstep(.02,.30,d)*edge; if(al<.004) discard;
+    float h=clamp(d*1.15+(1.-y)*.12,0.,1.); vec3 warm=tint.b>tint.r?vec3(.55,.82,1.):vec3(1.,.66,.16), core=mix(tint.rgb,warm,.8);
+    vec3 c=mix(tint.rgb*tint.rgb*vec3(.42,.30,.3),tint.rgb*vec3(1.,.82,.8),smoothstep(.04,.38,h)); c=mix(c,core,smoothstep(.36,.80,h)); c*=.55+1.15*h*h; if(tint.b>.7&&tint.r>.7) c=mix(c,vec3(1.,.97,.9),.5)*(1.2+2.4*h);
+    put(c*FLAME,al*(.6+.36*smoothstep(.1,.6,h)),.95); return; }
   if(k<1.5){ // Smoke, steam, powder and foam.
     float n=nz(uv*2.6+s*9.+vec2(0.,-tick*.25)), a=smoothstep(1.,.15,r+(n-.5)*.75)*tint.a; put(tint.rgb*(.72+.5*n+.18*q.y),a*smoothstep(1.,.92,r),1.); return; }
   if(k<2.5){ float a=max(0.,1.-r); put(tint.rgb*3.,a*a*tint.a,0.); return; } // Sparks and glow
@@ -50,8 +52,8 @@ function makeFx(gl, mode) {
 
 // How each fire looks: flame colour, height and width in metres, smoke shade, sparks a second.
 const BLAZES = [
-  { flame: [1, .42, .06], tall: .95, wide: .52, smoke: .30, sparks: 5 }, { flame: [1, .38, .05], tall: 1.05, wide: .56, smoke: .10, sparks: 0 },
-  { flame: [1, .5, .1], tall: .66, wide: .36, smoke: .16, sparks: 9 }, { flame: [1, .46, .06], tall: 1.0, wide: .48, smoke: .2, sparks: 1 },
+  { flame: [1, .36, .05], tall: .95, wide: .52, smoke: .15, sparks: 14 }, { flame: [1, .33, .04], tall: 1.05, wide: .56, smoke: .04, sparks: 2 },
+  { flame: [1, .5, .1], tall: .85, wide: .36, smoke: .09, sparks: 9 }, { flame: [1, .4, .05], tall: 1.0, wide: .48, smoke: .11, sparks: 3 },
   { flame: [1, .95, .86], tall: .62, wide: .44, smoke: .85, sparks: 26 }, { flame: [.22, .42, 1], tall: .9, wide: .3, smoke: 0, sparks: 0 }];
 // How each extinguisher's spray looks: colour, thickness, how far it spreads, and whether it stays on the fuel.
 const SPRAYS = [
@@ -85,17 +87,23 @@ function makeEffects(light) {
       // What the extinguisher leaves on the fuel.
       const S = s.tool < 6 ? SPRAYS[s.tool] : null;
       if (S && S.stay && !gas) for (let i = 0; i < 7; i++) { if (s.on && s.steam[i] > .3) cover[i] = Math.min(1, cover[i] + dt * .9); if (cover[i] > .02) { const p = patch(i); for (let k = 0; k < 2; k++) card([p[0] + (k - .5) * w * .22, y + .015 + k * .02, z - .1 + k * .16], w * .3, .05 + .035 * cover[i], [...S.c.map(v => v * .85), cover[i] * S.stay], 1, i * .31 + k * .5); } }
-      // Flames, two or three to a patch, the back row first.
-      for (let row = light ? 1 : 0; row < (light ? 2 : 3); row++) for (let i = 0; i < 7; i++) {
-        const h = heat[i]; if (h < .012) continue; const sway = .86 + .14 * Math.sin(time * (3.1 + i * .37) + i * 2.1 + row * 1.7), k = Math.min(1.15, .22 + h * .95), size = B.tall * k * sway * (row === 1 ? 1 : .72) * (gas ? 1.15 : 1) * (.8 + .4 * Math.abs(Math.sin(i * 2.4 + row))), p = patch(i), wide = B.wide * (.42 + .4 * k) * .62;
-        card([p[0] + (row - 1) * .05, y + size / 2 - .04, z + (1 - row) * .13], wide, size / 2 + .03, [...B.flame, Math.min(1, .35 + h * 1.2) * .9], 0, i * .137 + row * .41, true);
+      // Flames: a few sheets, one behind the other, each as long as the fuel and as tall as the heat under it.
+      if (all > .004) {
+        const lean = Math.atan2(eye[0], Math.abs(eye[2] - z) + .01) * .75, ax = Math.cos(lean), az = Math.sin(lean) * Math.sign(eye[2] - z || -1), pad = B.wide * .2, xs = [-w - pad, ...heat.map((_, i) => patch(i)[0]), w + pad], rows = light ? 2 : 4;
+        const tallAt = heat.map((h, i) => { const near = Math.max(h, .45 * ((heat[i - 1] || 0) + (heat[i + 1] || 0))); return near < .012 ? 0 : B.tall * Math.min(1.3, .3 + near) * (.92 + .16 * Math.sin(time * 2.3 + i * 1.9)) * (1.12 - (gas ? .75 : .3) * ((i - 3) / 3) ** 2); });
+        for (let row = 0; row < rows; row++) {
+          const back = rows - 1 - row, orange = gas && back > 0, tall = [0, ...tallAt, 0].map(h => h * (gas ? (orange ? 1.25 : .62) : 1.42 - .16 * (rows === 2 ? row * 2 : row))), dz = (back / (rows - 1) - .5) * .3, col = orange ? [1, .42, .07] : B.flame;
+          for (let i = 1; i < 9; i++) {
+            const a = xs[i - 1], b = xs[i], ha = tall[i - 1], hb = tall[i]; if (ha + hb < .02) continue; const s = row * .31 + .07, top = Math.max(ha, hb) * 1.12, at = (x, h) => [x * ax, y - (gas ? .09 : .03) + h, z - x * az + dz];
+            const v = (x, h, H) => corner(at(x, h), x, h, [...col, H], 0, s); v(a, 0, ha); v(b, 0, hb); v(b, top, hb); v(a, 0, ha); v(b, top, hb); v(a, top, ha);
+          }
+        }
       }
-      if (gas && all > .02) for (let i = 0; i < 3; i++) card([rnd(.004) + (i - 1) * .05, y + .55 * all + .3, z - .05], .16, .34 * (.5 + all), [1, .55, .14, .55], 0, i * .29 + .6, true);
       if (all > .02) card([0, y + .25, z - .2], w * 1.7, .75, [...B.flame.map((v, i) => v * [.5, .42, .4][i]), .05 * all], 2, 0);
       // Sparks and embers.
       const zap = s.on && s.grade === 0 && (s.fire === 2 || s.fire === 4);
-      for (let n = due('sparks', (all * B.sparks + (zap ? 60 : 0)) * rich * up, dt); n--;) { const p = patch(Math.random() * 7 | 0), hot = s.fire === 2 ? [.65, .85, 1] : s.fire === 4 ? [1, .97, .85] : [1, .55, .15]; sparks.push({ p: [p[0], y + .1 + Math.random() * .2, z], v: s.fire === 0 ? [rnd(.2), .9 + Math.random() * .6, rnd(.2)] : [rnd(1.3), 1 + Math.random() * 1.8, rnd(1)], g: s.fire === 0 ? .1 : 3.6, c: hot, t: 0, life: .5 + Math.random() * .6 }); }
-      for (const q of sparks) { const k = q.t / q.life, p = [q.p[0] + q.v[0] * q.t, q.p[1] + q.v[1] * q.t - q.g * q.t * q.t * .5, q.p[2] + q.v[2] * q.t]; if (p[1] > 0) card(p, .016, .016, [...q.c, 1 - k], 2, 0); }
+      for (let n = due('sparks', (all * B.sparks + (zap ? 60 : 0)) * rich * up, dt); n--;) { const p = patch(Math.random() * 7 | 0), hot = s.fire === 2 ? [.65, .85, 1] : s.fire === 4 ? [1, .97, .85] : [1, .55, .15]; sparks.push({ p: [p[0], y + .1 + Math.random() * .2, z], v: s.fire === 0 ? [rnd(.2), .9 + Math.random() * .6, rnd(.2)] : [rnd(1.3), 1 + Math.random() * 1.8, rnd(1)], g: s.fire === 0 ? .1 : 3.6, c: hot, r: .009 + Math.random() * .013, t: 0, life: s.fire === 0 ? .8 + Math.random() * .9 : .5 + Math.random() * .6 }); }
+      for (const q of sparks) { const k = q.t / q.life, p = [q.p[0] + q.v[0] * q.t, q.p[1] + q.v[1] * q.t - q.g * q.t * q.t * .5, q.p[2] + q.v[2] * q.t]; if (p[1] > 0) card(p, q.r, q.r, [...q.c, 1 - k], 2, 0); }
       // Electricity running back along the water.
       if (zap && s.fire === 2) { arcAge -= dt; if (arcAge < 0) { arcAge = .16; arcs = [0, 1].map(() => { const a = [], n = 9; for (let i = 0; i <= n; i++) { const k = i / n, j = Math.sin(k * Math.PI) * .13; a.push([0, 1, 2].map(m => s.hit[m] + (s.nozzle[m] - s.hit[m]) * k + rnd(j))); } return a; }); } for (const a of arcs) for (let i = 1; i < a.length; i++) line(a[i - 1], a[i], .012, [.5, .75, 1, .9], 4); } else arcs = [];
       // A flare-up, or gas catching light.

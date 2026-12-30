@@ -365,13 +365,16 @@ pub fn drill_open(d: Drill, spot: u32) -> bool {
     spot < 13 && d.phase <= CHOOSING
 }
 
-const HALL_SOLIDS: [f32; 8] = [
+const HALL_SOLIDS: [f32; 20] = [
     3.45, -2.5, 4.0, 0.6,
     -0.95, 1.2, 0.95, 3.2,
+    -3.72, 2.3, -2.3, 3.2,
+    2.9, 2.25, 4.0, 3.2,
+    1.85, 2.85, 2.55, 3.2,
 ]
 
 pub fn hall_blocked(x: f32, z: f32) -> bool {
-    for i in 0..2u64 {
+    for i in 0..5u64 {
         if hits(x, z, HALL_SOLIDS[i * 4], HALL_SOLIDS[i * 4 + 1], HALL_SOLIDS[i * 4 + 2], HALL_SOLIDS[i * 4 + 3]) { return true }
     }
     false
