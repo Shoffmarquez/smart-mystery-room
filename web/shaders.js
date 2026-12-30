@@ -53,7 +53,7 @@ bool into(mat4 M, vec3 q, out vec3 u){ vec4 k=M*vec4(q,1.); u=k.xyz/k.w*.5+.5; r
 // Shadows sharpen near what casts them and soften further away.
 float sunAt(vec3 q, float a){ vec3 u; if(!into(sunM,q,u)) return 0.;
 #ifdef FAST
-  if(lite>.5) return texture(sunS,vec3(u.xy,u.z-.0011)); float s0=0.; for(int i=0;i<5;i++) s0+=texture(sunS,vec3(u.xy+disc(i,5.,a)*.0018,u.z-.0011)); return s0/5.;
+  if(lite>.5) return texture(sunS,vec3(u.xy,u.z-.0011)); float s0=0.; for(int i=4;i>1;i--) s0+=texture(sunS,vec3(u.xy+disc(i,5.,a)*.0018,u.z-.0011)); if(s0<.01||s0>2.99) return s0/3.; for(int i=0;i<2;i++) s0+=texture(sunS,vec3(u.xy+disc(i,5.,a)*.0018,u.z-.0011)); return s0/5.;
 #endif
   float b=0., n=0.;
   for(int i=0;i<6;i++){ float z=texture(sunZ,u.xy+disc(i,6.,a)*.006).r; if(z<u.z-.001){ b+=z; n+=1.; } } if(n<.5) return 1.;
@@ -61,7 +61,7 @@ float sunAt(vec3 q, float a){ vec3 u; if(!into(sunM,q,u)) return 0.;
 float lin(float z){ return 2.5/(5.25-(z*2.-1.)*4.75); }
 float lampAt(vec3 q, float a){ vec3 u; if(!into(lampM,q,u)) return 1.;
 #ifdef FAST
-  int n0=lite>.5?3:7; float s0=0.; for(int i=0;i<n0;i++) s0+=texture(lampS,vec3(u.xy+disc(i,float(n0),a)*.009,u.z-.0012)); return s0/float(n0);
+  float s0=0.; for(int i=6;i>3;i--) s0+=texture(lampS,vec3(u.xy+disc(i,7.,a)*.009,u.z-.0012)); if(lite>.5||s0<.01||s0>2.99) return s0/3.; for(int i=0;i<4;i++) s0+=texture(lampS,vec3(u.xy+disc(i,7.,a)*.009,u.z-.0012)); return s0/7.;
 #endif
   float r=lin(u.z), b=0., n=0.;
   for(int i=0;i<6;i++){ float z=lin(texture(lampZ,u.xy+disc(i,6.,a)*.022).r); if(z<r-.02){ b+=z; n+=1.; } } if(n<.5) return 1.; b/=n;
@@ -69,11 +69,11 @@ float lampAt(vec3 q, float a){ vec3 u; if(!into(lampM,q,u)) return 1.;
 // Beside the window the map runs out, so its edge fades into a steady value.
 float skyAt(vec3 q, float a){ vec3 u; if(!into(skyM,q,u)) return .45; vec2 ed=abs(u.xy*2.-1.); float edge=1.-smoothstep(.72,.98,max(ed.x,ed.y));
 #ifdef FAST
-  int n0=lite>.5?4:8; float s0=0.; for(int i=0;i<n0;i++) s0+=texture(skyS,vec3(u.xy+disc(i,float(n0),a)*.045,u.z-.003)); return mix(.45,s0/float(n0),edge);
+  if(edge<.01) return .45; float s0=0.; for(int i=7;i>3;i--) s0+=texture(skyS,vec3(u.xy+disc(i,8.,a)*.045,u.z-.003)); if(lite>.5||s0<.01||s0>3.99) return mix(.45,s0*.25,edge); for(int i=0;i<4;i++) s0+=texture(skyS,vec3(u.xy+disc(i,8.,a)*.045,u.z-.003)); return mix(.45,s0*.125,edge);
 #endif
   float s=0.; for(int i=0;i<10;i++) s+=texture(skyS,vec3(u.xy+disc(i,10.,a)*.05,u.z-.003)); return mix(.45,s/10.,edge); }
 // Share of the window seen from a surface.
-float windowFacing(vec3 q, vec3 N){ vec3 c[4]=vec3[](vec3(-3.95,1.1,.8),vec3(-3.95,2.4,.8),vec3(-3.95,2.4,2.2),vec3(-3.95,1.1,2.2)); float s=0.;
+float windowFacing(vec3 q, vec3 N){ if(dot(N,vec3(-3.95,1.1,.8)-q)<0.&&dot(N,vec3(-3.95,2.4,.8)-q)<0.&&dot(N,vec3(-3.95,2.4,2.2)-q)<0.&&dot(N,vec3(-3.95,1.1,2.2)-q)<0.) return 0.; vec3 c[4]=vec3[](vec3(-3.95,1.1,.8),vec3(-3.95,2.4,.8),vec3(-3.95,2.4,2.2),vec3(-3.95,1.1,2.2)); float s=0.;
   for(int i=0;i<4;i++){ vec3 a=normalize(c[i]-q), b=normalize(c[(i+1)%4]-q); vec3 x=cross(a,b); float l=length(x); if(l>1e-4) s+=acos(clamp(dot(a,b),-1.,1.))*dot(x/l,N); } return max(0.,abs(s)*sign(s)*-1.)/(2.*PI)*step(-3.95,q.x); }
 const vec3 GLO=vec3(-3.7,.35,-2.9), GHI=vec3(3.7,2.7,2.9), GN=vec3(8,3,7);
 vec3 bounce(vec3 q, vec3 N){ vec3 k=clamp((q-GLO)/(GHI-GLO),0.,1.); k=(k*(GN-1.)+.5)/GN; k=k.xzy; vec4 b=vec4(.282095,.325735*N);
@@ -107,7 +107,7 @@ float seam(float d, float w, float f){ float r=max(w,f*.75); return (1.-smoothst
 vec3 crisp(vec3 at, vec2 x, vec2 y){ vec3 t=textureGrad(pics,at,x*.7,y*.7).rgb, wide=textureGrad(pics,at,x*2.2,y*2.2).rgb; return clamp(t+(t-wide)*.55,0.,1.); }
 void main(){ float jitter=1.;
 #ifdef FAST
-  jitter=.12;
+  jitter=0.;
 #endif
 #ifdef MIRROR
   if(vp3.y<.02) discard;
@@ -159,7 +159,7 @@ void main(){ float jitter=1.;
   Li=LAMP-vp3; float d2=dot(Li,Li); Li/=sqrt(d2); vec3 lampC=vec3(1.,.81,.60)*12.*mix(.26,1.,smoothstep(-.05,.35,Li.y))/(d2*.62+.95)*lampAt(q,jit);
   { vec3 s0=spec; ADD(lampC,Li) spec=mix(s0,spec,smoothstep(.1,.3,rough)); }
   if(vp3.x>-4.05) ADD(vec3(1.,.63,.36)*15.*(dot(N,SUN)>0.||thru>0.?sunAt(q,jit):0.),SUN)
-  float seen=windowFacing(vp3,N); if(seen>.0005||thru>0.) { float s=skyAt(q,jit); dif+=vec3(.66,.80,1.)*13.*(seen+thru*.5*windowFacing(vp3,-N))*s; }
+  float seen=windowFacing(vp3,N); if(seen>.002||thru>0.) { float s=skyAt(q,jit); dif+=vec3(.66,.80,1.)*13.*(seen+thru*.5*windowFacing(vp3,-N))*s; }
   Li=vec3(-3.68,1.05,2.08)-vp3; d2=dot(Li,Li); if(d2<6.){ Li/=sqrt(d2); ADD(vec3(1.,.66,.34)*.42/(d2+.02)*smoothstep(.12,.5,Li.y)*smoothstep(6.,3.,d2),Li) }
   if(screen>.01){ Li=vec3(2.6,1.7,-2.95)-vp3; d2=dot(Li,Li); Li/=sqrt(d2); ADD(vec3(.42,.95,.9)*screen*.8*max(-Li.z,0.)/(d2+.4),Li) }
   if(doorway>.01){ Li=vec3(0.,1.4,-3.5)-vp3; d2=dot(Li,Li); Li/=sqrt(d2); ADD(vec3(1.,.74,.42)*doorway*7./(d2+.6),Li) }

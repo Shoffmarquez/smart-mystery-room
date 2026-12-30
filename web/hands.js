@@ -34,7 +34,8 @@ const HANDS = (() => {
     const seg = (a, b, r, s, bone) => ({ a, d: b.map((v, i) => v - a[i]), r, s, bone, l: a.reduce((n, v, i) => n + (b[i] - v) ** 2, 0) });
     const digits = [[1, .0155, .015, .0148, .0142], ...[[.0122, .0118, .0119, .0116], [.0124, .012, .0122, .0118], [.0118, .0114, .0116, .0112], [.0106, .0102, .0104, .0102]].map((r, i) => [6 + i * 5, ...r])].map(([j, ...r]) => [0, 1, 2].map(k => seg(at(j + k), k < 2 ? at(j + k + 1) : mid(at(j + 2), at(j + 3), .62), r[k], r[k + 1], j + k)));
     const palm = [0, 1, 2, 3].map(i => seg(at(5 + i * 5), at(6 + i * 5), .0135 - i * .0006, .0122 - i * .0009, 5 + i * 5)); palm.push(seg([-.014, -.011, -.02], mid(at(1), at(2), .72), .0165, .0135, 1), seg([.019, -.009, -.012], [.0305, -.0085, -.068], .0145, .0115, 20));
-    const arm = seg([0, -.001, .07], [0, -.001, -.012], .021, .0205, 0);
+    // The glove closes in a round heel: no wrist and no sleeve.
+    const arm = seg([0, -.001, -.004], [0, -.001, -.02], .0205, .0205, 0);
     const near = (g, x, y, z) => { const px = x - g.a[0], py = y - g.a[1], pz = z - g.a[2], t = Math.max(0, Math.min(1, (px * g.d[0] + py * g.d[1] + pz * g.d[2]) / g.l)); near.t = t; return Math.hypot(px - g.d[0] * t, py - g.d[1] * t, pz - g.d[2] * t); };
     const round = (g, x, y, z) => { const d = near(g, x, y, z), t = near.t; return d - (g.r + (g.s - g.r) * t - .0002 * Math.sin(Math.PI * t)); }, melt = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * .25; };
     const shape = (x, y, z) => { let p = round(arm, x * .74, y, z) ; for (const g of palm) p = melt(p, round(g, x, y, z), .016); let all = 1; for (const f of digits) { let d = 1; for (const g of f) d = melt(d, round(g, x, y, z), .0008); all = Math.min(all, d); } return melt(p, all, .009); };
@@ -57,10 +58,6 @@ const HANDS = (() => {
       const open = Math.max(0, Math.min(1, .35 + .65 * shape(p[0] + g[0] * .009, p[1] + g[1] * .009, p[2] + g[2] * .009) / .009));
       put(p, g, top.map(t => t[0]), top.map(t => t[1] / sum), [k[0] / s.r, k[1] / s.r, -k[2] / Math.sqrt(s.l)], 0, open);
     }
-    // A rolled glove cuff and a jacket sleeve.
-    const sleeve = (m, rings) => { const from = V.length / 19, R = 40; rings.forEach(([z, a, b, nz], i) => { for (let j = 0; j <= R; j++) { const t = j / R * 2 * Math.PI, c = Math.cos(t), s = Math.sin(t); put([c * a, s * b - .001, z], unit([c * (nz === -9 ? -1 : 1), s * a / b * (nz === -9 ? -1 : 1), nz === -9 ? 0 : nz]), [0, 0, 0, 0], [1, 0, 0, 0], [9, -9, -9], m, nz === -9 ? .25 : 1); if (i && j < R) { const o = from + i * (R + 1) + j, q = o - R - 1; I.push(q, q + 1, o, q + 1, o + 1, o); } } }); };
-    sleeve(2, [[.05, .029, .0245, -9], [.012, .031, .0265, -9], [.007, .0355, .031, -1], [.009, .0405, .036, -.7], [.016, .0445, .040, 0], [.025, .0445, .040, 0], [.032, .041, .0365, .7], [.036, .036, .031, 1]]);
-    sleeve(1, [[.034, .034, .0295, -1], [.035, .0385, .034, -.5], [.041, .0405, .036, 0], [.1, .045, .041, 0], [.17, .051, .047, 0], [.172, .02, .02, 1]]);
     return { V: new Float32Array(V), I: new Uint16Array(I), points: V.length / 19 };
   };
   const TONES = [[.93, .92, .90], [1, .66, .10], [.16, .72, .62], [1, .30, .22], [.52, .38, .95]];
@@ -78,10 +75,9 @@ float dart(float x, float z0, float z1){ vec2 q=vec2(vr.x-x,vr.z-clamp(vr.z,z0,z
 void main(){
   const vec3 INK=vec3(.026,.022,.068); if(line>.5){ o=vec4(srgb(INK)*fade,1.); return; }
   vec3 V=normalize(eye-vq), N=normalize(vn), alb=tone;
-  if(vm.x>1.5) alb=tone*.9; else if(vm.x>.5) alb=vec3(.08,.30,.62);
-  if(vm.x<.5) alb=mix(alb,INK,max(max(dart(-.018,-.062,-.036),dart(0.,-.066,-.036)),dart(.018,-.062,-.036)));
+  alb=mix(alb,INK,max(max(dart(-.018,-.062,-.036),dart(0.,-.066,-.036)),dart(.018,-.062,-.036)));
   // Two flat tones with a soft step between them, tinted a little by the room.
   float up=dot(N,normalize(vec3(.25,.85,.45))), lit=smoothstep(-.22,.02,up)*mix(.55,1.,vm.y); vec3 room=bounce(vq,N)*probeOn; room/=max(max(room.r,max(room.g,room.b)),.001); room=mix(vec3(1.),room,.18*probeOn);
-  vec3 c=alb*mix(vec3(.50,.48,.68),vec3(1.),lit)*room; float shine=smoothstep(.955,.97,dot(N,normalize(V+normalize(vec3(.25,.85,.45)))))*step(vm.x,.5); c=mix(c,vec3(1.),shine*.55);
+  vec3 c=alb*mix(vec3(.50,.48,.68),vec3(1.),lit)*room; float shine=smoothstep(.955,.97,dot(N,normalize(V+normalize(vec3(.25,.85,.45))))); c=mix(c,vec3(1.),shine*.55);
   o=vec4(srgb(clamp(c,0.,1.))*fade,1.);
 }`;

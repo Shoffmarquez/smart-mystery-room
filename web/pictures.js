@@ -123,7 +123,7 @@ function drawPicture(layer, room) {
     for (let i = 0; i < 44; i++) { const t = i / 44 * Math.PI * 2; bloom(W + Math.cos(t) * 722, H + Math.sin(t) * 452, 30, 6, ink.cream, ink.red, ink.gold); } for (let i = 0; i < 28; i++) { const t = i / 28 * Math.PI * 2; bloom(W + Math.cos(t) * 505, H + Math.sin(t) * 318, 32, 8, ink.navy, ink.gold, ink.cream); }
     for (const [q, k, a, b] of [[210, 24, ink.gold, ink.navy], [160, 18, ink.cream, ink.red], [95, 12, ink.rust, ink.gold]]) bloom(W, H, q, k, a, b, ink.navy);
     // Age: uneven dye and worn patches.
-    for (let i = 0; i < 700; i++) { c.fillStyle = i % 2 ? '#0000000b' : '#fff1d00b'; c.fillRect(0, i * h / 700, w, 1 + i * 7 % 5); } for (let i = 0; i < 40; i++) { const x = i * 733 % w, y = i * 417 % h, r = 180 + i * 37 % 240, g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, i % 2 ? '#e8d4a81c' : '#1a0c0820'); g.addColorStop(1, '#0000'); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); }
+    for (let i = 0; i < 40; i++) { const x = i * 733 % w, y = i * 417 % h, r = 180 + i * 37 % 240, g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, i % 2 ? '#e8d4a81c' : '#1a0c0820'); g.addColorStop(1, '#0000'); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); }
   }][layer]();
   return el;
 }
