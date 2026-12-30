@@ -1,0 +1,113 @@
+/// Reads the player's own objective and points out weak wording.
+/// It looks for patterns only. It cannot tell whether a goal is wise, and the page says so.
+namespace smart_room
+
+pub const FIELD_EMPTY: u32 = 0
+pub const FIELD_THIN: u32 = 1
+pub const FIELD_VAGUE: u32 = 2
+pub const FIELD_NO_NUMBER: u32 = 3
+pub const FIELD_ONE_NUMBER: u32 = 4
+pub const FIELD_NO_DATE: u32 = 5
+pub const FIELD_GOOD: u32 = 6
+
+const VAGUE_VERBS: [str; 14] = ["improve", "improving", "better", "enhance", "optimise", "optimize", "support", "help", "manage", "handle", "facilitate", "leverage", "streamline", "strengthen"]
+const PEOPLE: [str; 8] = ["team", "teams", "desk", "staff", "centre", "center", "department", "agents"]
+const VAGUE_MEANS: [str; 5] = ["hope", "hopefully", "somehow", "harder", "luck"]
+const VAGUE_TIMES: [str; 7] = ["asap", "soon", "ongoing", "eventually", "someday", "later", "possible"]
+const NUMBER_WORDS: [str; 16] = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "twelve", "twenty", "half", "double", "none"]
+const DATE_WORDS: [str; 34] = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december", "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec", "monday", "tuesday", "wednesday", "thursday", "friday", "q1", "q2", "q3", "q4", "christmas"]
+
+/// Lower-case words, split on anything that is not a letter, a digit or part of a longer character.
+pub fn words(text: str) -> Vec<str> {
+    let low = std.text.ascii_lower_str(text)
+    let out: Vec<str> = []
+    let start: u64 = 0
+    for i in 0..low.len() {
+        let c = low.byte(i)
+        let inside = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c >= 128
+        if !inside {
+            if i > start { out.push(low[start..i].clone()) }
+            start = i + 1
+        }
+    }
+    if low.len() > start { out.push(low[start..low.len()].clone()) }
+    out
+}
+
+fn listed(word: str, list: [str]) -> bool {
+    for w in list { if w == word { return true } }
+    false
+}
+
+/// The first word of `text` that appears in `list`, or an empty string.
+/// "support team" and "help desk" name people, so the word before such a noun does not count.
+fn first_listed(text: str, list: [str]) -> str {
+    let ws = words(text)
+    for i in 0..ws.len() {
+        let names_people = i + 1 < ws.len() && listed(ws[i + 1], PEOPLE)
+        if listed(ws[i], list) && !names_people { return ws[i].clone() }
+    }
+    ""
+}
+
+/// Runs of digits plus number words. "from 18 hours to 8" holds two.
+pub fn numbers_in(text: str) -> u32 {
+    let n: u32 = 0
+    for w in words(text) {
+        let c = w.byte(0)
+        if (c >= '0' && c <= '9') || listed(w, NUMBER_WORDS) { n += 1 }
+    }
+    n
+}
+
+pub fn vague_word(field: u32, text: str) -> str {
+    match field {
+        0 => first_listed(text, VAGUE_VERBS)
+        2 => first_listed(text, VAGUE_MEANS)
+        4 => first_listed(text, VAGUE_TIMES)
+        _ => ""
+    }
+}
+
+pub fn judge(field: u32, text: str) -> u32 {
+    let count = words(text).len()
+    if count == 0 { return FIELD_EMPTY }
+    if vague_word(field, text).len() > 0 { return FIELD_VAGUE }
+    if count < 2 { return FIELD_THIN }
+    if field == 0 && count < 4 { return FIELD_THIN }
+    if field == 1 {
+        let n = numbers_in(text)
+        if n == 0 { return FIELD_NO_NUMBER }
+        if n == 1 { return FIELD_ONE_NUMBER }
+    }
+    if field == 4 && numbers_in(text) == 0 && first_listed(text, DATE_WORDS).len() == 0 { return FIELD_NO_DATE }
+    FIELD_GOOD
+}
+
+/// Only an empty answer keeps the door shut. Everything else is advice the player may overrule.
+pub fn blocks(verdict: u32) -> bool { verdict == FIELD_EMPTY }
+
+pub fn advice(field: u32, text: str) -> str {
+    match judge(field, text) {
+        0 => "The door needs an answer here. It has all night. You have a party."
+        1 => "Say a little more. Would someone outside your team understand it?"
+        2 => {
+            let w = vague_word(field, text)
+            match field {
+                0 => "\"$w\" can mean almost anything. What will be different when it's done?"
+                2 => "\"$w\" isn't a plan. Name the tool, the time or the people you have."
+                _ => "\"$w\" never arrives. Give a date you could miss."
+            }
+        }
+        3 => "There's no number here. How would you prove it changed?"
+        4 => "Good, there's a number. Add where you are today, so the distance is clear."
+        5 => "I can't see a date. Which day would you be late?"
+        _ => match field {
+            0 => "Clear. Someone else could act on this."
+            1 => "Good. You have a start and a finish."
+            2 => "Good. That's something you can check before you begin."
+            3 => "Good. Check that your manager would finish the sentence the same way."
+            _ => "Good. Put the first check in your calendar."
+        }
+    }
+}

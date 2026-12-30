@@ -1,0 +1,166 @@
+/// The functions a web page calls. Every one takes plain numbers and buffers the page owns.
+namespace smart_room
+
+@export("sr_game_size")
+pub fn game_size() -> u32 { std.mem.size_of<Game>().to_u32() }
+
+@export("sr_new")
+pub fn api_new(mut g: Game) { g = new_game() }
+
+@export("sr_build")
+pub fn api_build(mut verts: [f32], mut ranges: [u32]) -> u32 { build(mut verts, mut ranges).to_u32() }
+
+/// Advances the game, then writes the camera (16 matrix floats, 3 for the eye, 1 spare) and every part.
+@export("sr_frame")
+pub fn api_frame(mut g: Game, forward: f32, strafe: f32, dt: f32, aspect: f32, share_x: f32, share_y: f32, mut camera: [f32], mut parts: [f32]) {
+    if camera.len() < 20 || parts.len() < PARTS * PART_FLOATS { return }
+    step(mut g, forward, strafe, dt)
+    set_lens(mut g, aspect, share_x, share_y)
+    let m = view_projection(g)
+    for i in 0..16u64 { camera[i] = m[i] }
+    camera[16] = g.x
+    camera[17] = g.y
+    camera[18] = g.z
+    pose(g, mut parts)
+}
+
+/// A headset frame: takes where the head is, writes where a stick moved it, and every part.
+@export("sr_headset")
+pub fn api_headset(mut g: Game, x: f32, z: f32, yaw: f32, forward: f32, strafe: f32, dt: f32, mut at: [f32], mut parts: [f32]) {
+    if at.len() < 2 || parts.len() < PARTS * PART_FLOATS { return }
+    headset(mut g, x, z, yaw, forward, strafe, dt)
+    at[0] = g.x
+    at[1] = g.z
+    pose(g, mut parts)
+}
+
+/// What a ray from (ox, oy, oz) along (dx, dy, dz) points at.
+@export("sr_aim")
+pub fn api_aim(mut g: Game, ox: f32, oy: f32, oz: f32, dx: f32, dy: f32, dz: f32) -> u32 { aim(g, [ox, oy, oz], [dx, dy, dz]) }
+
+/// 1 when there is room to stand at a place on the floor.
+@export("sr_free")
+pub fn api_free(mut g: Game, x: f32, z: f32) -> u32 { if blocked(g, x, z) { 0 } else { 1 } }
+
+/// Writes where to stand (x, z) and which way to face for a spot.
+@export("sr_stand")
+pub fn api_stand(spot: u32, mut out: [f32]) {
+    if out.len() < 3 { return }
+    let v = spot_view(if spot == 13 { 0 } else { spot })
+    out[0] = v[0]
+    out[1] = v[2]
+    out[2] = v[3]
+}
+
+@export("sr_look")
+pub fn api_look(mut g: Game, dx: f32, dy: f32) { look(mut g, dx, dy) }
+
+@export("sr_pick")
+pub fn api_pick(mut g: Game, x: f32, y: f32) -> u32 { pick(g, x, y) }
+
+@export("sr_tap")
+pub fn api_tap(mut g: Game, x: f32, y: f32) -> u32 { tap(mut g, x, y) }
+
+@export("sr_focus")
+pub fn api_focus(mut g: Game, spot: u32) -> u32 { if focus_on(mut g, spot) { 1 } else { 0 } }
+
+@export("sr_leave")
+pub fn api_leave(mut g: Game) { leave(mut g) }
+
+@export("sr_choose")
+pub fn api_choose(mut g: Game, station: u32, group: u32, option: u32) -> u32 {
+    if choose(mut g, station, group, option) { 1 } else { 0 }
+}
+
+@export("sr_submit")
+pub fn api_submit(mut g: Game, station: u32) -> u32 { submit(mut g, station) }
+
+@export("sr_restore")
+pub fn api_restore(mut g: Game, stage: u32) { restore(mut g, stage) }
+
+@export("sr_escape")
+pub fn api_escape(mut g: Game) -> u32 { if escape(mut g) { 1 } else { 0 } }
+
+/// 0 stage, 1 focus, 2 escaped, 3 total tries, 4 total hints, 10 to 24 current choices.
+@export("sr_get")
+pub fn api_get(mut g: Game, what: u32) -> u32 {
+    if what >= 10 && what < 25 { return g.sel[(what - 10).to_u64()] }
+    match what {
+        0 => g.stage
+        1 => g.focus
+        2 => g.escaped
+        3 => {
+            let n: u32 = 0
+            for t in g.tries { n += t }
+            n
+        }
+        4 => {
+            let n: u32 = 0
+            for h in g.hints { n += h }
+            n
+        }
+        _ => 0
+    }
+}
+
+@export("sr_groups")
+pub fn api_groups(station: u32) -> u32 { groups(station) }
+
+@export("sr_options")
+pub fn api_options(station: u32, group: u32) -> u32 { options(station, group) }
+
+@export("sr_reading")
+pub fn api_reading(day: u32) -> u32 { if day < 5 { READINGS[day.to_u64()] } else { 0 } }
+
+/// Writes the middle of a spot (x, y, z). Returns 0 while the spot is out of play.
+@export("sr_spot")
+pub fn api_spot(mut g: Game, spot: u32, mut out: [f32]) -> u32 {
+    if out.len() < 3 || !spot_active(g, spot) { return 0 }
+    let b = spot_box(spot)
+    out[0] = (b.x0 + b.x1) * 0.5
+    out[1] = (b.y0 + b.y1) * 0.5
+    out[2] = (b.z0 + b.z1) * 0.5
+    1
+}
+
+priv fn copy_out(s: str, mut out: [u8]) -> u32 {
+    let n = std.num.min(s.len(), out.len())
+    for i in 0..n { out[i] = s.byte(i) }
+    n.to_u32()
+}
+
+/// Writes one piece of text as UTF-8 and returns its length in bytes.
+@export("sr_text")
+pub fn api_text(mut g: Game, kind: u32, a: u32, b: u32, c: u32, mut out: [u8]) -> u32 {
+    let s: str = match kind {
+        0 => spot_title(a)
+        1 => spot_text(a, g.stage)
+        2 => group_label(a, b)
+        3 => option_label(a, b, c)
+        4 => feedback(g, a)
+        5 => take_hint(mut g, a)
+        6 => lesson(a)
+        7 => at_work(a)
+        8 => letter_name(a)
+        9 => next_step(a)
+        10 => locked_text(a)
+        11 => objective(a)
+        12 => field_label(a)
+        13 => field_example(a)
+        14 => true_story(a)
+        15 => gift_page(a)
+        _ => ""
+    }
+    copy_out(s, mut out)
+}
+
+/// Judges one answer from the door: the verdict, with its advice written to `out`.
+@export("sr_judge")
+pub fn api_judge(field: u32, text: [u8], mut out: [u8], mut out_len: u32) -> u32 {
+    let s = std.text.from_utf8_slice(text) ?? ""
+    out_len = copy_out(advice(field, s), mut out)
+    judge(field, s)
+}
+
+/// The build's starting point. The page calls the exports above instead.
+pub fn root() {}

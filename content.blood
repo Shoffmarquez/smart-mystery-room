@@ -1,0 +1,314 @@
+/// Everything the player reads, and the right answers.
+namespace smart_room
+
+pub const STATIONS: u32 = 5
+pub const SPOTS: u32 = 14
+pub const NONE: u32 = 99
+
+/// First reply times on the wall monitor, Monday to Friday, in hours.
+pub const READINGS: [u32; 5] = [16, 31, 18, 17, 19]
+
+/// The middle reading once sorted: one bad day does not move it.
+pub fn typical_wait() -> u32 {
+    let v: Vec<u32> = READINGS.to_vec()
+    v.sort()
+    v[2]
+}
+
+/// How many choices a puzzle asks for.
+pub fn groups(station: u32) -> u32 {
+    match station {
+        0 => 3
+        1 => 3
+        2 => 2
+        3 => 2
+        4 => 2
+        _ => 0
+    }
+}
+
+/// How many options one choice offers. The safe's two digits offer ten each.
+pub fn options(station: u32, group: u32) -> u32 {
+    if group >= groups(station) { return 0 }
+    if station == 1 && group > 0 { return 10 }
+    if station == 4 && group == 0 { return 4 }
+    3
+}
+
+pub fn answer(station: u32, group: u32) -> u32 {
+    match station * 10 + group {
+        0 => 1
+        1 => 2
+        2 => 0
+        10 => 1
+        11 => typical_wait() / 10
+        12 => typical_wait() % 10
+        20 => 1
+        21 => 2
+        30 => 1
+        31 => 0
+        40 => 3
+        41 => 1
+        _ => NONE
+    }
+}
+
+pub fn group_label(station: u32, group: u32) -> str {
+    match station * 10 + group {
+        0 => "Who will act?"
+        1 => "What will change?"
+        2 => "Where?"
+        10 => "Which number proves customers wait less?"
+        11 => "Safe code: today's typical wait, in hours"
+        12 => "Second digit"
+        20 => "Target for the first reply"
+        21 => "What makes it possible?"
+        30 => "Which company goal does this serve?"
+        31 => "What proves the link?"
+        40 => "Deadline"
+        41 => "When will progress be checked?"
+        _ => ""
+    }
+}
+
+pub fn option_label(station: u32, group: u32, option: u32) -> str {
+    if station == 1 && group > 0 { return "$option" }
+    match station * 100 + group * 10 + option {
+        0 => "The whole company"
+        1 => "The support team"
+        2 => "The IT department"
+        10 => "Be more helpful"
+        11 => "Raise team morale"
+        12 => "Cut the wait for a first reply"
+        20 => "Customer emails"
+        21 => "Phone calls"
+        22 => "Every channel"
+        100 => "Emails the team sends"
+        101 => "Typical hours to a first reply"
+        102 => "Training hours completed"
+        200 => "17 hours"
+        201 => "8 hours"
+        202 => "1 hour"
+        210 => "Working every weekend"
+        211 => "Hiring six more people"
+        212 => "The reply templates from the trial"
+        300 => "Open a second office"
+        301 => "Keep the customers we have"
+        302 => "Cut printing costs"
+        310 => "The exit survey"
+        311 => "The trial report"
+        312 => "The team photo"
+        400 => "28 February"
+        401 => "31 December"
+        402 => "As soon as possible"
+        403 => "30 June"
+        410 => "Once, at the end"
+        411 => "Every month"
+        412 => "Every hour"
+        _ => ""
+    }
+}
+
+/// Why a wrong choice is wrong. Teaching happens here, so each one gets its own reason.
+pub fn why_not(station: u32, group: u32, option: u32) -> str {
+    if station == 1 && group > 0 {
+        return "The lock stays shut. Sort the five days on the monitor from shortest to longest and take the middle one. That is the typical day, and one bad Tuesday can't distort it."
+    }
+    match station * 100 + group * 10 + option {
+        0 => "If everyone owns it, nobody does. The office fridge works the same way. Who actually answers customers? There is a photo on the desk."
+        2 => "IT asks if you've tried turning the goal off and on again. They keep the systems running, but they don't write the replies. Look at the photo on the desk."
+        10 => "\"More helpful\" could mean faster replies or more exclamation marks. The cards on the corkboard all complain about one thing."
+        11 => "Morale matters, and there will be pizza. But it isn't what customers are writing about. Read the corkboard again."
+        21 => "One of the cards says the phone team picked up straight away. Let them enjoy the party. The problem is somewhere else."
+        22 => "Every channel? Carrier pigeon too? That's too wide. The cards point to a single channel, and fixing one thing properly beats touching everything."
+        100 => "That counts effort. The team could send twice as many emails, half of them saying \"just circling back\", while customers wait just as long. Measure the result."
+        102 => "Everyone gets a certificate and customers are still waiting. Training is something you do, not what customers get. Measure the result."
+        200 => "Too light. Today's figure is 18, so 17 could happen by luck, or a short lunch. The scale wants a real stretch."
+        202 => "Too heavy. The trial report says one hour needs six more people, and there's no budget for them. There is, somehow, a chocolate fountain upstairs. A target nobody believes gets ignored."
+        210 => "That works for a fortnight, then people leave, starting with the good ones. Look for something already tested in the trial report."
+        211 => "The trial report says there's no budget for new people, not even one with a cape. What worked with the same team?"
+        300 => "A second office may be a fine goal, and so would a second broken printer. But faster replies don't build it."
+        302 => "Quicker emails won't change the printing bill. Nothing ever changes the printing bill. Which goal would suffer if customers kept waiting?"
+        311 => "The trial shows you can do it. It doesn't show why it's worth doing. What do customers say when they leave?"
+        312 => "The photo tells you who. You need proof that waiting costs the company something. Try the survey on the wall."
+        400 => "The calendar says the templates only go live on 1 March. This deadline falls before the work can start. Brave, but no."
+        401 => "The traditional choice: finish everything during next year's party. By then the July renewals are long gone, and so are the customers. Check the calendar."
+        402 => "\"As soon as possible\" never arrives, because nobody can ever be late for it. It's also how this gift ended up being written on New Year's Eve. Pick a date."
+        410 => "If you only look at the end, you find out when it's too late to change anything. That's not a check, that's an autopsy."
+        412 => "Checking every hour measures noise and eats the time you're trying to save. It also teaches people to book fake meetings."
+        _ => "Not quite."
+    }
+}
+
+/// Two hints for each puzzle: where to look, then nearly the answer.
+pub fn hint(station: u32, level: u32) -> str {
+    match station * 10 + (if level > 1 { 1u32 } else { 0u32 }) {
+        0 => "Read the corkboard to the left of the whiteboard, and look at the photo on the desk."
+        1 => "The photo shows who answers customers. Every card complains about waiting, and only for one channel."
+        10 => "Look at the monitor above the safe. Ask which figure a customer would notice."
+        11 => "Sorted, the five days are 16, 17, 18, 19 and 31. The code is the one in the middle."
+        20 => "Read the trial report on the wall to the left of the scale."
+        21 => "The trial already reached one of these targets, with the same team and one simple tool."
+        30 => "The survey on the right-hand wall, near the clock, says why customers leave."
+        31 => "Slow replies are the top reason customers leave. Which goal is about customers leaving?"
+        40 => "Use the calendar beside the clock. When can the work start, and when do customers decide?"
+        41 => "Templates start on 1 March and renewals open on 1 July. Finish just before July and check often enough to change course."
+        _ => "Answer in your own words. Short is fine, as long as someone else would understand it."
+    }
+}
+
+/// The idea to keep, shown when a letter lights up.
+pub fn lesson(station: u32) -> str {
+    match station {
+        0 => "A stranger can now tell who is acting and what will change. \"Improve\" could not do that."
+        1 => "You have a starting point and a number that shows the result, not the effort. Without today's figure, no target means anything."
+        2 => "It stretches the team, and there is evidence they can do it with what they have."
+        3 => "Now there's a reason to care. If you can't finish the words \"so that\", question the objective before you start it."
+        4 => "The date comes from something real, and monthly checks leave time to change course."
+        _ => ""
+    }
+}
+
+/// The same idea turned towards the player's own job.
+pub fn at_work(station: u32) -> str {
+    match station {
+        0 => "Look at one of your own goals. Is there a verb such as improve, support or manage? Replace it with the thing that will be different."
+        1 => "Before you set a target, write down today's number. If you don't have one, finding it is your first task."
+        2 => "Ask the people doing the work what would have to be true to reach the target. Then check that it is."
+        3 => "Say your goal aloud and add \"so that\". If the ending sounds weak to you, it will to your manager too."
+        4 => "Tie the deadline to an event, then put the first check in your calendar today."
+        _ => ""
+    }
+}
+
+pub fn letter_name(station: u32) -> str {
+    match station {
+        0 => "Specific"
+        1 => "Measurable"
+        2 => "Achievable"
+        3 => "Relevant"
+        4 => "Time-bound"
+        _ => "Your own objective"
+    }
+}
+
+/// What changes in the room after each solve, so the player knows where to go next.
+pub fn next_step(station: u32) -> str {
+    match station {
+        0 => "The monitor above the safe flickers on."
+        1 => "The safe swings open. Three brass weights now stand beside the scale."
+        2 => "The scale settles, and the bookcase behind you slides aside."
+        3 => "Across the room, the tall clock starts to tick."
+        4 => "The clock strikes five. The party has started, and the panel on the door is awake."
+        _ => ""
+    }
+}
+
+pub fn locked_text(station: u32) -> str {
+    match station {
+        1 => "The monitor is dark and the keypad is dead. The box with three dials on the desk looks wired to it."
+        2 => "The right-hand pan is empty and there are no weights in sight. The safe might hold them."
+        3 => "The bookcase won't move by hand. A cable runs from it to the scale."
+        4 => "The clock has stopped at the wrong time. It seems to be waiting for something behind the bookcase."
+        _ => "The smart lock needs all five lamps before it wakes: S, M, A, R, T. It has heard \"I'm basically done\" before."
+    }
+}
+
+pub fn spot_title(spot: u32) -> str {
+    match spot {
+        0 => "The three dials"
+        1 => "The safe"
+        2 => "The scale"
+        3 => "The hidden wall"
+        4 => "The tall clock"
+        5 => "The door"
+        6 => "Corkboard"
+        7 => "Whiteboard"
+        8 => "Wall monitor"
+        9 => "Trial report"
+        10 => "Exit survey"
+        11 => "Calendar"
+        12 => "Bookcase"
+        13 => "Team photo"
+        _ => ""
+    }
+}
+
+pub fn spot_text(spot: u32, stage: u32) -> str {
+    match spot {
+        0 => "Three dials, one for each missing part of the objective. The answers are in the room."
+        1 => "The safe asks what to measure, then for a two-digit code."
+        2 => "The left pan holds what the team can manage. Balance it with the right target."
+        3 => "Three company goals hang here. Only one explains why faster replies matter."
+        4 => "Set the deadline, then how often to check."
+        5 => "The example is finished. The door wants one more: yours."
+        6 => "Three cards from customers.\n\"I emailed on Monday. Nobody replied until Tuesday.\"\n\"Good answer, but it took most of a day to arrive.\"\n\"The phone team picked up straight away. Email? Silence.\""
+        7 => if stage == 0 { "Next year's objective. Eleven people spent three hours in a workshop and came out with three words. It sounds fine until you try to act on it." } else { "The objective rewrites itself each time you light a letter. The workshop took three hours and never managed that." }
+        8 => if stage == 0 { "The screen is dark." } else { "Hours to a first email reply last week: Monday ${READINGS[0]}, Tuesday ${READINGS[1]}, Wednesday ${READINGS[2]}, Thursday ${READINGS[3]}, Friday ${READINGS[4]}.\nA note is taped underneath: \"Typical means the middle value, not the average.\"\nTuesday was the fire drill. Everyone got out safely, except the inbox." }
+        9 => "Two-week trial of reply templates.\nResult: a typical first reply in 8 hours, with the same team.\nTo reach 1 hour we would need six more people. There is no budget for them.\nThis is the only report anyone finished reading this year. It has fewer words than its cover email."
+        10 => "Why did you leave us?\nSlow replies 41%\nPrice 22%\nMissing features 19%\nOther reasons 18%\nNobody mentioned the logo. The logo has had nine meetings."
+        11 => "1 March: reply templates go live.\n1 July: yearly renewals open. Customers decide whether to stay.\nSomeone has also written \"gym (once)\" next to 1 January. At least it's measurable."
+        12 => "Heavy, on rails, and full of management books with unbroken spines. It won't move by hand, but a cable runs from it to the scale."
+        13 => "\"Support team. Six of us, and every customer email.\"\nThe party hats were voluntary, in the way things are voluntary at work."
+        _ => ""
+    }
+}
+
+/// The objective on the whiteboard, rewritten as each letter lights.
+pub fn objective(stage: u32) -> str {
+    match stage {
+        0 => "Improve customer support."
+        1 => "The support team will cut the wait for a first reply to customer emails."
+        2 => "The support team will cut the typical first reply to customer emails from ${typical_wait()} hours to ... ?"
+        3 => "The support team will use reply templates to cut the typical first reply to customer emails from ${typical_wait()} hours to 8."
+        4 => "The support team will use reply templates to cut the typical first reply to customer emails from ${typical_wait()} hours to 8, so that fewer customers leave."
+        _ => "By 30 June, the support team will use reply templates to cut the typical first reply to customer emails from ${typical_wait()} hours to 8, so that fewer customers leave at renewal. We check progress every month."
+    }
+}
+
+/// The five questions on the door.
+pub fn field_label(field: u32) -> str {
+    match field {
+        0 => "Who will do what?"
+        1 => "What number moves, from where to where?"
+        2 => "What makes it possible?"
+        3 => "So that...?"
+        4 => "By when, and when will you check?"
+        _ => ""
+    }
+}
+
+pub fn field_example(field: u32) -> str {
+    match field {
+        0 => "The support team will cut the wait for a first reply to customer emails"
+        1 => "Typical first reply, from 18 hours to 8"
+        2 => "Reply templates, already tested in a two-week trial"
+        3 => "Fewer customers leave when renewals open in July"
+        4 => "By 30 June, checked on the first Monday of each month"
+        _ => ""
+    }
+}
+
+/// A true story for each letter. Sources are listed in README.md.
+pub fn true_story(station: u32) -> str {
+    match station {
+        0 => "George Doran introduced SMART in a management magazine in November 1981. His A stood for \"assignable\", meaning who does the work. Managers have been swapping the letters around ever since, possibly to avoid being assigned."
+        1 => "In 1999 NASA lost a 125 million dollar Mars orbiter. One team's software worked in pounds of force and the other's expected newtons. Write the unit next to your number. It's cheaper."
+        2 => "Strava, the fitness app, named the point in mid-January when people tend to give up their resolutions. It's called Quitter's Day. The running shoes are still in the box."
+        3 => "The Babylonians often get credit for the first New Year promises, about 4,000 years ago. They vowed to pay debts and return things they'd borrowed, so that the gods stayed on their side. As a \"so that\", it's hard to beat."
+        4 => "The Sydney Opera House was due to be finished in 1963 for 7 million Australian dollars. It opened in 1973 and cost 102 million. Beautiful building, terrible calendar invite."
+        _ => ""
+    }
+}
+
+/// One rule for each page of the gift.
+pub fn gift_page(station: u32) -> str {
+    match station {
+        0 => "Say who will do what. Nobody can \"improve\" on a Tuesday morning, but they can cut a waiting time."
+        1 => "Write today's number next to the one you want. No number, no bragging."
+        2 => "Aim high, then ask the people who'll do the work. First they'll laugh, then they'll tell you the truth."
+        3 => "Finish the sentence \"so that...\". If it ends with \"so that we have a dashboard\", start again."
+        4 => "Pick a date you could miss, and a day to check. \"Soon\" isn't on any calendar."
+        _ => ""
+    }
+}

@@ -1,0 +1,171 @@
+namespace smart_room
+
+fn solve(mut g: Game, station: u32) -> u32 {
+    for i in 0..groups(station) { let _ = choose(mut g, station, i, answer(station, i)) }
+    submit(mut g, station)
+}
+
+test "every puzzle opens in order and the door comes last" {
+    let g = new_game()
+    assert !escape(mut g)
+    for s in 0..STATIONS {
+        assert submit(mut g, s) == INCOMPLETE
+        assert solve(mut g, s) == SOLVED
+        assert g.stage == s + 1
+    }
+    assert escape(mut g)
+    assert g.escaped == 1
+}
+
+test "later puzzles stay locked and solved ones stay solved" {
+    let g = new_game()
+    assert submit(mut g, 2) == LOCKED
+    assert !choose(mut g, 2, 0, 1)
+    assert solve(mut g, 0) == SOLVED
+    assert !choose(mut g, 0, 0, 2)
+    assert submit(mut g, 0) == LOCKED
+    assert submit(mut g, 77) == LOCKED
+}
+
+test "each wrong choice is refused with its own reason" {
+    let g = new_game()
+    for s in 0..STATIONS {
+        for i in 0..groups(s) {
+            for o in 0..options(s, i) {
+                assert option_label(s, i, o).len() > 0
+                if o != answer(s, i) {
+                    for k in 0..groups(s) { assert choose(mut g, s, k, answer(s, k)) }
+                    assert choose(mut g, s, i, o)
+                    assert submit(mut g, s) == WRONG
+                    assert feedback(g, s) != "Not quite."
+                    assert feedback(g, s).len() > 20
+                }
+            }
+            assert answer(s, i) < options(s, i)
+            assert group_label(s, i).len() > 0
+        }
+        assert solve(mut g, s) == SOLVED
+    }
+}
+
+test "the safe code is the middle reading" {
+    assert typical_wait() == 18
+}
+
+test "a saved game comes back at the same stage" {
+    let g = new_game()
+    restore(mut g, 3)
+    assert g.stage == 3
+    assert spot_active(g, 3)
+    assert !spot_active(g, 12)
+    assert g.book > 0.99
+    assert solve(mut g, 3) == SOLVED
+}
+
+test "looking straight at each spot picks that spot" {
+    for s in 0..SPOTS {
+        let g = new_game()
+        if s == 3 { restore(mut g, 3) }
+        let v = spot_view(s)
+        g.x = v[0]
+        g.y = v[1]
+        g.z = v[2]
+        g.yaw = v[3]
+        g.pitch = v[4]
+        let b = spot_box(s)
+        // Aim at the middle of the box, by projecting it.
+        let m = view_projection(g)
+        let c: [f32; 3] = [(b.x0 + b.x1) * 0.5, (b.y0 + b.y1) * 0.5, (b.z0 + b.z1) * 0.5]
+        let w = m[3] * c[0] + m[7] * c[1] + m[11] * c[2] + m[15]
+        let nx = (m[0] * c[0] + m[4] * c[1] + m[8] * c[2] + m[12]) / w
+        let ny = (m[1] * c[0] + m[5] * c[1] + m[9] * c[2] + m[13]) / w
+        assert w > 0.0
+        assert nx > -1.0 && nx < 1.0 && ny > -1.0 && ny < 1.0
+        assert pick(g, nx, ny) == s
+    }
+}
+
+test "the picture shift for a side panel keeps picking accurate" {
+    let g = new_game()
+    for _i in 0..60u32 { set_lens(mut g, 1.6, 0.6, 1.0) }
+    let d = ray(g, g.shift_x, g.shift_y)
+    assert std.f32.abs(d[0]) < 0.001
+    assert d[2] < -0.9
+}
+
+test "nobody walks out of the room or through furniture" (seed: u64, mut random: std.Tape) {
+    let g = new_game()
+    for _i in 0..150u32 {
+        g.yaw = random.pick(628).to_f32() / 100.0
+        step(mut g, 1.0, random.pick(3).to_f32() - 1.0, 0.1)
+        assert !blocked(g, g.x, g.z)
+    }
+}
+
+test "every close-up can be left again" {
+    for s in 0..SPOTS {
+        let g = new_game()
+        if s == 3 { restore(mut g, 3) }
+        assert focus_on(mut g, s)
+        for _i in 0..20u32 { step(mut g, 0.0, 0.0, 0.1) }
+        assert g.glide >= 1.0
+        leave(mut g)
+        for _i in 0..40u32 { step(mut g, 0.0, 0.0, 0.1) }
+        assert !blocked(g, g.x, g.z)
+        assert std.f32.abs(g.y - 1.6) < 0.05
+    }
+}
+
+test "the coach notices weak wording" {
+    assert judge(0, "") == FIELD_EMPTY
+    assert judge(0, "  ... ") == FIELD_EMPTY
+    assert judge(0, "Improve our customer onboarding process") == FIELD_VAGUE
+    assert vague_word(0, "We will Improve onboarding for all") == "improve"
+    assert judge(0, "The support team will cut waiting time") == FIELD_GOOD
+    assert judge(0, "Sales") == FIELD_THIN
+    assert judge(1, "Faster replies overall") == FIELD_NO_NUMBER
+    assert judge(1, "Down to 8 hours") == FIELD_ONE_NUMBER
+    assert judge(1, "From 18 hours to 8") == FIELD_GOOD
+    assert judge(4, "As soon as possible") == FIELD_VAGUE
+    assert judge(4, "ASAP") == FIELD_VAGUE
+    assert judge(4, "When the project finishes") == FIELD_NO_DATE
+    assert judge(4, "End of June, checked monthly") == FIELD_GOOD
+}
+
+test "the room's own example passes the coach" {
+    for f in 0..5u32 { assert judge(f, field_example(f)) == FIELD_GOOD }
+}
+
+test "the coach accepts any language without failing" {
+    assert judge(0, "Équipe réduira le délai de réponse") == FIELD_GOOD
+    assert words("naïve, café!").len() == 2
+}
+
+test "the room fits the page's buffer" {
+    // Nothing is written to an empty buffer, but the size needed still comes back.
+    let v: Vec<f32> = []
+    let r: Vec<u32> = Vec.filled(PARTS * 2, 0)
+    let n = build(mut v, mut r)
+    assert n < 3_000_000
+    assert n % STRIDE == 0
+    for i in 0..PARTS { assert r[i * 2 + 1] > 0 }
+}
+
+test "a headset can lean anywhere but a stick stays out of the furniture" {
+    let g = new_game()
+    headset(mut g, 3.4, 0.0, 0.0, 0.0, 0.0, 0.02)
+    assert g.x == 3.4 && g.z == 0.0
+    for _i in 0..400u32 { headset(mut g, g.x, g.z, 1.0, 1.0, 0.0, 0.05) }
+    assert !blocked(g, g.x, g.z)
+    for s in 0..13u32 {
+        let v = spot_view(s)
+        assert !blocked(g, v[0], v[2])
+    }
+}
+
+test "a controller ray finds the safe and the floor" {
+    let g = new_game()
+    assert aim(g, [2.6, 1.2, 0.0], [0.0, -0.1, -1.0]) == 1
+    assert aim(g, [0.0, 1.2, 1.0], [0.0, -1.0, -0.2]) == FLOOR
+    assert aim(g, [0.0, 1.2, 1.0], [0.0, 1.0, 0.0]) == NONE
+}

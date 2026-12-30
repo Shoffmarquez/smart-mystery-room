@@ -1,0 +1,450 @@
+/// Puzzle state, movement, picking and the camera.
+namespace smart_room
+
+/// All of a player's progress. JavaScript keeps these bytes and passes them back on every call.
+@repr(C) @derive(Copy)
+pub struct Game {
+    pub x: f32
+    pub y: f32
+    pub z: f32
+    pub yaw: f32
+    pub pitch: f32
+    // Where a glide started, where it is going, and how far it has come (0 to 1).
+    pub from: [f32; 5]
+    pub to: [f32; 5]
+    pub glide: f32
+    pub walk_x: f32
+    pub walk_z: f32
+    pub walking: u32
+    pub focus: u32
+    pub stage: u32
+    pub escaped: u32
+    pub sel: [u32; 15]
+    pub tries: [u32; 6]
+    pub hints: [u32; 6]
+    // Eased values that drive the moving parts.
+    pub lamp: [f32; 5]
+    pub dial: [f32; 3]
+    pub screen: f32
+    pub safe: f32
+    pub tilt: f32
+    pub weight: [f32; 3]
+    pub book: f32
+    pub minutes: f32
+    pub tick: f32
+    pub panel: f32
+    pub door: f32
+    // The last projection, kept so a tap can be turned back into a ray.
+    pub aspect: f32
+    pub tan_v: f32
+    pub shift_x: f32
+    pub shift_y: f32
+}
+
+pub const WRONG: u32 = 0
+pub const SOLVED: u32 = 1
+pub const INCOMPLETE: u32 = 2
+pub const LOCKED: u32 = 3
+pub const FLOOR: u32 = 100
+
+pub fn new_game() -> Game {
+    Game {
+        x: 0.0, y: 1.6, z: 2.35, yaw: 0.0, pitch: -0.04
+        from: [0.0, 0.0, 0.0, 0.0, 0.0], to: [0.0, 0.0, 0.0, 0.0, 0.0], glide: 1.0
+        walk_x: 0.0, walk_z: 0.0, walking: 0
+        focus: NONE, stage: 0, escaped: 0
+        sel: [NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE]
+        tries: [0, 0, 0, 0, 0, 0], hints: [0, 0, 0, 0, 0, 0]
+        lamp: [0.0, 0.0, 0.0, 0.0, 0.0], dial: [1.5, 1.5, 1.5]
+        screen: 0.0, safe: 0.0, tilt: -0.26, weight: [0.0, 0.0, 0.0], book: 0.0
+        minutes: 40.0, tick: 0.0, panel: 0.0, door: 0.0
+        aspect: 1.6, tan_v: 0.6, shift_x: 0.0, shift_y: 0.0
+    }
+}
+
+// ── Puzzles ─────────────────────────────────────────────────────────────────
+
+pub fn slot(station: u32, group: u32) -> u64 { (station * 3 + group).to_u64() }
+
+pub fn choose(mut g: Game, station: u32, group: u32, option: u32) -> bool {
+    if station != g.stage || option >= options(station, group) { return false }
+    g.sel[slot(station, group)] = option
+    true
+}
+
+/// The first wrong choice at a station, or `NONE`.
+pub fn first_wrong(g: Game, station: u32) -> u32 {
+    for i in 0..groups(station) {
+        if g.sel[slot(station, i)] != answer(station, i) { return i }
+    }
+    NONE
+}
+
+pub fn submit(mut g: Game, station: u32) -> u32 {
+    if station >= STATIONS || station != g.stage { return LOCKED }
+    for i in 0..groups(station) {
+        if g.sel[slot(station, i)] == NONE { return INCOMPLETE }
+    }
+    g.tries[station.to_u64()] += 1
+    if first_wrong(g, station) != NONE { return WRONG }
+    g.stage += 1
+    SOLVED
+}
+
+pub fn feedback(g: Game, station: u32) -> str {
+    let i = first_wrong(g, station)
+    if i == NONE { return "" }
+    why_not(station, i, g.sel[slot(station, i)])
+}
+
+/// Counts and returns the next hint. The second hint repeats once both are used.
+pub fn take_hint(mut g: Game, station: u32) -> str {
+    let s: u32 = if station > 5 { 5 } else { station }
+    if g.hints[s.to_u64()] < 2 { g.hints[s.to_u64()] += 1 }
+    hint(s, g.hints[s.to_u64()])
+}
+
+/// Puts a saved game back at `stage` with earlier puzzles answered.
+pub fn restore(mut g: Game, stage: u32) {
+    let upto: u32 = if stage > STATIONS { STATIONS } else { stage }
+    for s in 0..upto {
+        for i in 0..groups(s) { g.sel[slot(s, i)] = answer(s, i) }
+    }
+    g.stage = upto
+    for _i in 0..200u32 { animate(mut g, 0.05) }
+}
+
+pub fn escape(mut g: Game) -> bool {
+    if g.stage < STATIONS { return false }
+    g.escaped = 1
+    g.focus = NONE
+    start_glide(mut g, [0.0, 1.6, -4.3, 0.0, 0.03])
+    true
+}
+
+// ── Places ──────────────────────────────────────────────────────────────────
+
+@derive(Copy)
+pub struct Aabb { pub x0: f32, pub y0: f32, pub z0: f32, pub x1: f32, pub y1: f32, pub z1: f32 }
+
+fn aabb(x0: f32, y0: f32, z0: f32, x1: f32, y1: f32, z1: f32) -> Aabb { Aabb { x0, y0, z0, x1, y1, z1 } }
+
+pub fn spot_box(spot: u32) -> Aabb {
+    match spot {
+        0 => aabb(-3.6, 0.74, 0.95, -2.9, 1.2, 2.05)
+        1 => aabb(2.1, 0.45, -3.2, 3.1, 1.15, -2.4)
+        2 => aabb(2.9, 0.75, -0.75, 3.9, 1.75, 0.75)
+        3 => aabb(-2.75, 0.85, 3.05, -0.85, 2.15, 3.25)
+        4 => aabb(2.35, 0.0, 2.7, 3.05, 2.35, 3.2)
+        5 => aabb(-0.6, 0.0, -3.35, 1.25, 2.75, -3.05)
+        6 => aabb(-4.05, 1.05, -2.05, -3.88, 2.15, -0.35)
+        7 => aabb(-3.35, 0.95, -3.25, -1.25, 2.25, -3.05)
+        8 => aabb(1.8, 1.2, -3.25, 3.4, 2.2, -3.02)
+        9 => aabb(3.88, 1.05, -1.8, 4.05, 2.05, -1.0)
+        10 => aabb(3.88, 1.05, 1.15, 4.05, 2.05, 2.05)
+        11 => aabb(1.45, 1.05, 3.05, 2.15, 2.05, 3.25)
+        12 => aabb(-2.85, 0.0, 2.8, -0.75, 2.4, 3.2)
+        _ => aabb(-3.75, 0.74, 0.7, -3.35, 1.15, 1.0)
+    }
+}
+
+/// Eye position, yaw and pitch for looking at a spot.
+pub fn spot_view(spot: u32) -> [f32; 5] {
+    let west: f32 = 0.0 - std.f32.HALF_PI
+    let east: f32 = std.f32.HALF_PI
+    let south: f32 = std.f32.PI
+    match spot {
+        0 => [-2.0, 1.4, 1.5, west, -0.3]
+        1 => [2.6, 1.6, -0.75, 0.0, -0.2]
+        2 => [2.05, 1.5, 0.0, east, -0.18]
+        3 => [-1.8, 1.55, 1.55, south, -0.02]
+        4 => [2.3, 1.55, 1.2, south, 0.0]
+        5 => [0.3, 1.6, -0.3, 0.0, 0.14]
+        6 => [-2.55, 1.6, -1.2, west, 0.0]
+        7 => [-2.3, 1.6, -1.55, 0.0, 0.0]
+        8 => [2.6, 1.7, -1.9, 0.0, 0.0]
+        9 => [3.0, 1.55, -1.4, east, 0.0]
+        10 => [3.0, 1.55, 1.6, east, 0.0]
+        11 => [1.8, 1.55, 2.2, south, 0.0]
+        12 => [-1.8, 1.5, 1.2, south, -0.05]
+        _ => [-2.95, 1.1, 0.85, west, -0.15]
+    }
+}
+
+/// The hidden wall and the bookcase swap places once the scale balances.
+pub fn spot_active(g: Game, spot: u32) -> bool {
+    if spot == 3 { return g.stage >= 3 }
+    if spot == 12 { return g.stage < 3 }
+    spot < SPOTS
+}
+
+// ── Movement ────────────────────────────────────────────────────────────────
+
+const RADIUS: f32 = 0.27
+
+/// Furniture footprints as x0, z0, x1, z1.
+const SOLIDS: [f32; 32] = [
+    -4.0, 0.65, -2.85, 2.35,
+    2.05, -3.2, 3.15, -2.45,
+    2.9, -0.85, 4.0, 0.85,
+    2.4, 2.7, 3.0, 3.2,
+    3.35, -3.2, 4.0, -2.4,
+    -4.0, -3.2, -3.3, -2.45,
+    -2.7, 0.2, -2.1, 0.8,
+    3.5, 1.0, 4.0, 2.2,
+]
+
+fn hits(x: f32, z: f32, x0: f32, z0: f32, x1: f32, z1: f32) -> bool {
+    let dx = x - std.f32.clamp(x, x0, x1)
+    let dz = z - std.f32.clamp(z, z0, z1)
+    dx * dx + dz * dz < RADIUS * RADIUS
+}
+
+pub fn blocked(g: Game, x: f32, z: f32) -> bool {
+    if x < -4.0 + RADIUS || x > 4.0 - RADIUS || z < -3.2 + RADIUS || z > 3.2 - RADIUS { return true }
+    for i in 0..8u64 {
+        if hits(x, z, SOLIDS[i * 4], SOLIDS[i * 4 + 1], SOLIDS[i * 4 + 2], SOLIDS[i * 4 + 3]) { return true }
+    }
+    let bx: f32 = -1.8 + g.book * 2.05
+    hits(x, z, bx - 1.0, 2.82, bx + 1.0, 3.2)
+}
+
+fn try_move(mut g: Game, dx: f32, dz: f32) -> bool {
+    let moved = false
+    // One axis at a time, so walking into furniture slides along it.
+    if !blocked(g, g.x + dx, g.z) { g.x += dx; moved = true }
+    if !blocked(g, g.x, g.z + dz) { g.z += dz; moved = true }
+    moved
+}
+
+fn start_glide(mut g: Game, to: [f32; 5]) {
+    g.from = [g.x, g.y, g.z, g.yaw, g.pitch]
+    g.to = to
+    // Turn the short way round.
+    let turn = std.f32.rem_euclid(to[3] - g.yaw + std.f32.PI, std.f32.TAU) - std.f32.PI
+    g.to[3] = g.yaw + turn
+    g.glide = 0.0
+    g.walking = 0
+}
+
+pub fn focus_on(mut g: Game, spot: u32) -> bool {
+    if !spot_active(g, spot) { return false }
+    g.focus = spot
+    start_glide(mut g, spot_view(spot))
+    true
+}
+
+pub fn leave(mut g: Game) { g.focus = NONE }
+
+pub fn look(mut g: Game, dx: f32, dy: f32) {
+    if g.glide < 1.0 || g.escaped == 1 { return }
+    g.yaw = std.f32.rem_euclid(g.yaw + dx + std.f32.PI, std.f32.TAU) - std.f32.PI
+    g.pitch = std.f32.clamp(g.pitch + dy, -1.2, 1.2)
+}
+
+fn smooth(t: f32) -> f32 { t * t * (3.0 - 2.0 * t) }
+
+fn travel(mut g: Game, forward: f32, strafe: f32, dt: f32) {
+    if g.glide < 1.0 {
+        let pace: f32 = if g.escaped == 1 { 0.42 } else { 1.25 }
+        g.glide = std.f32.min(1.0, g.glide + dt * pace)
+        let k = smooth(g.glide)
+        g.x = std.f32.lerp(g.from[0], g.to[0], k)
+        g.y = std.f32.lerp(g.from[1], g.to[1], k)
+        g.z = std.f32.lerp(g.from[2], g.to[2], k)
+        g.yaw = std.f32.lerp(g.from[3], g.to[3], k)
+        g.pitch = std.f32.lerp(g.from[4], g.to[4], k)
+        return
+    }
+    if g.escaped == 1 || g.focus != NONE { return }
+    g.y += (1.6 - g.y) * std.f32.min(1.0, dt * 5.0)
+    // Taller than head height never blocks, but a close-up can end inside a footprint: step back out.
+    if blocked(g, g.x, g.z) {
+        let len = std.f32.max(0.01, std.f32.hypot(g.x, g.z))
+        g.x -= g.x / len * dt * 2.0
+        g.z -= g.z / len * dt * 2.0
+        return
+    }
+    let step = dt * 2.3
+    if forward != 0.0 || strafe != 0.0 {
+        g.walking = 0
+        let len = std.f32.max(1.0, std.f32.hypot(forward, strafe))
+        let (s, c) = std.f32.sin_cos(g.yaw)
+        let _ = try_move(mut g, (s * forward + c * strafe) / len * step, (s * strafe - c * forward) / len * step)
+    } else if g.walking == 1 {
+        let dx = g.walk_x - g.x
+        let dz = g.walk_z - g.z
+        let d = std.f32.hypot(dx, dz)
+        if d < 0.06 { g.walking = 0; return }
+        let k = std.f32.min(step, d) / d
+        if !try_move(mut g, dx * k, dz * k) { g.walking = 0 }
+    }
+}
+
+// ── Moving parts ────────────────────────────────────────────────────────────
+
+fn ease(now: f32, goal: f32, rate: f32) -> f32 { now + (goal - now) * (1.0 - std.f32.exp(0.0 - rate)) }
+
+pub fn animate(mut g: Game, dt: f32) {
+    for i in 0..5u32 {
+        let on: f32 = if g.stage > i { 1.0 } else { 0.0 }
+        g.lamp[i.to_u64()] = ease(g.lamp[i.to_u64()], on, dt * 4.0)
+    }
+    for i in 0..3u32 {
+        let s = g.sel[slot(0, i)]
+        let goal: f32 = if s == NONE { 1.5 } else { (1.0 - s.to_f32()) * 0.75 }
+        g.dial[i.to_u64()] = ease(g.dial[i.to_u64()], goal, dt * 9.0)
+    }
+    g.screen = ease(g.screen, if g.stage > 0 { 1.0 } else { 0.0 }, dt * 5.0)
+    g.safe = ease(g.safe, if g.stage > 1 { 1.0 } else { 0.0 }, dt * 2.2)
+    let load = g.sel[slot(2, 0)]
+    for i in 0..3u32 {
+        g.weight[i.to_u64()] = ease(g.weight[i.to_u64()], if load == i { 1.0 } else { 0.0 }, dt * 6.0)
+    }
+    let tilt: f32 = match load { 0 => -0.17, 1 => 0.0, 2 => 0.26, _ => -0.26 }
+    g.tilt = ease(g.tilt, tilt, dt * 3.0)
+    g.book = ease(g.book, if g.stage > 2 { 1.0 } else { 0.0 }, dt * 1.6)
+    g.minutes = ease(g.minutes, 40.0 + std.num.min(g.stage, 5).to_f32() * 4.0, dt * 2.0)
+    if g.stage > 3 { g.tick += dt }
+    g.panel = ease(g.panel, if g.stage > 4 { 1.0 } else { 0.0 }, dt * 3.0)
+    g.door = ease(g.door, if g.escaped == 1 { 1.0 } else { 0.0 }, dt * 1.6)
+}
+
+/// Moves everything on by `dt` seconds.
+pub fn step(mut g: Game, forward: f32, strafe: f32, dt: f32) {
+    let t = std.f32.clamp(dt, 0.0, 0.1)
+    travel(mut g, forward, strafe, t)
+    animate(mut g, t)
+}
+
+// ── Camera ──────────────────────────────────────────────────────────────────
+
+/// `share_x` and `share_y` are the parts of the screen a panel leaves free (1 = all of it).
+pub fn set_lens(mut g: Game, aspect: f32, share_x: f32, share_y: f32) {
+    g.aspect = std.f32.max(0.2, aspect)
+    g.shift_x = ease(g.shift_x, share_x - 1.0, 0.18)
+    g.shift_y = ease(g.shift_y, 1.0 - share_y, 0.18)
+    // Fit about 60 degrees across and 58 up into the free area, so phones see the whole prop.
+    let tall: f32 = 0.55 / std.f32.max(0.3, share_y)
+    let wide: f32 = 0.56 / (g.aspect * std.f32.max(0.3, share_x))
+    let goal = std.f32.min(1.45, std.f32.max(tall, wide))
+    g.tan_v = ease(g.tan_v, goal, 0.18)
+}
+
+/// Column-major projection times view, for WebGL's -1 to 1 depth range.
+pub fn view_projection(g: Game) -> [f32; 16] {
+    let (sy, cy) = std.f32.sin_cos(g.yaw)
+    let (sp, cp) = std.f32.sin_cos(g.pitch)
+    let r: [f32; 3] = [cy, 0.0, sy]
+    let f: [f32; 3] = [sy * cp, sp, 0.0 - cy * cp]
+    let u: [f32; 3] = [0.0 - sy * sp, cp, cy * sp]
+    let near: f32 = 0.05
+    let far: f32 = 30.0
+    let px = 1.0 / (g.tan_v * g.aspect)
+    let py = 1.0 / g.tan_v
+    let a = (far + near) / (far - near)
+    let b = 0.0 - 2.0 * far * near / (far - near)
+    let er = 0.0 - (r[0] * g.x + r[1] * g.y + r[2] * g.z)
+    let eu = 0.0 - (u[0] * g.x + u[1] * g.y + u[2] * g.z)
+    let ef = 0.0 - (f[0] * g.x + f[1] * g.y + f[2] * g.z)
+    [
+        px * r[0] + g.shift_x * f[0], py * u[0] + g.shift_y * f[0], a * f[0], f[0],
+        px * r[1] + g.shift_x * f[1], py * u[1] + g.shift_y * f[1], a * f[1], f[1],
+        px * r[2] + g.shift_x * f[2], py * u[2] + g.shift_y * f[2], a * f[2], f[2],
+        px * er + g.shift_x * ef, py * eu + g.shift_y * ef, a * ef + b, ef,
+    ]
+}
+
+/// The direction through a point on screen (-1 to 1 each way).
+pub fn ray(g: Game, nx: f32, ny: f32) -> [f32; 3] {
+    let (sy, cy) = std.f32.sin_cos(g.yaw)
+    let (sp, cp) = std.f32.sin_cos(g.pitch)
+    let a = (nx - g.shift_x) * g.tan_v * g.aspect
+    let b = (ny - g.shift_y) * g.tan_v
+    [cy * a - sy * sp * b + sy * cp, cp * b + sp, sy * a + cy * sp * b - cy * cp]
+}
+
+/// Distance along a ray to a box, or a negative number for a miss.
+pub fn ray_box(o: [f32; 3], d: [f32; 3], b: Aabb) -> f32 {
+    let lo: [f32; 3] = [b.x0, b.y0, b.z0]
+    let hi: [f32; 3] = [b.x1, b.y1, b.z1]
+    let near: f32 = 0.0
+    let far: f32 = 100.0
+    for i in 0..3u64 {
+        if std.f32.abs(d[i]) < 0.00001 {
+            if o[i] < lo[i] || o[i] > hi[i] { return -1.0 }
+        } else {
+            let t0 = (lo[i] - o[i]) / d[i]
+            let t1 = (hi[i] - o[i]) / d[i]
+            near = std.f32.max(near, std.f32.min(t0, t1))
+            far = std.f32.min(far, std.f32.max(t0, t1))
+        }
+    }
+    if near > far { -1.0 } else { near }
+}
+
+/// The spot under a point on screen, `FLOOR`, or `NONE`.
+pub fn pick(g: Game, nx: f32, ny: f32) -> u32 { aim(g, [g.x, g.y, g.z], ray(g, nx, ny)) }
+
+/// The same for any ray, such as one from a VR controller.
+pub fn aim(g: Game, o: [f32; 3], d: [f32; 3]) -> u32 {
+    let best = NONE
+    let best_t: f32 = 50.0
+    for s in 0..SPOTS {
+        if spot_active(g, s) {
+            let t = ray_box(o, d, spot_box(s))
+            if t >= 0.0 && t < best_t { best = s; best_t = t }
+        }
+    }
+    if best == NONE && d[1] < -0.02 {
+        let t = (0.0 - o[1]) / d[1]
+        let x = o[0] + d[0] * t
+        let z = o[2] + d[2] * t
+        if x > -4.0 && x < 4.0 && z > -3.2 && z < 3.2 { return FLOOR }
+    }
+    best
+}
+
+/// Acts on a tap: looks closer at a spot, or walks to a place on the floor.
+pub fn tap(mut g: Game, nx: f32, ny: f32) -> u32 {
+    if g.escaped == 1 { return NONE }
+    let hit = pick(g, nx, ny)
+    if hit == FLOOR && g.focus == NONE && g.glide >= 1.0 {
+        let d = ray(g, nx, ny)
+        let t = (0.0 - g.y) / d[1]
+        g.walk_x = std.f32.clamp(g.x + d[0] * t, -3.7, 3.7)
+        g.walk_z = std.f32.clamp(g.z + d[2] * t, -2.9, 2.9)
+        g.walking = 1
+    } else if hit < SPOTS {
+        let _ = focus_on(mut g, hit)
+    }
+    hit
+}
+
+// ── VR ──────────────────────────────────────────────────────────────────────
+
+/// One frame in a headset. The player's head sets the position, so nothing here moves the view
+/// unless a stick is pushed. Leaning into furniture is allowed; walking on from there heads for open floor.
+pub fn headset(mut g: Game, x: f32, z: f32, yaw: f32, forward: f32, strafe: f32, dt: f32) {
+    let t = std.f32.clamp(dt, 0.0, 0.1)
+    g.x = x
+    g.z = z
+    g.yaw = yaw
+    g.y = 1.6
+    g.pitch = 0.0
+    g.glide = 1.0
+    g.walking = 0
+    if g.escaped == 0 && (forward != 0.0 || strafe != 0.0) {
+        let step = t * 1.7
+        if blocked(g, g.x, g.z) {
+            let len = std.f32.max(0.01, std.f32.hypot(g.x, g.z))
+            g.x -= g.x / len * step
+            g.z -= g.z / len * step
+        } else {
+            let len = std.f32.max(1.0, std.f32.hypot(forward, strafe))
+            let (s, c) = std.f32.sin_cos(g.yaw)
+            let _ = try_move(mut g, (s * forward + c * strafe) / len * step, (s * strafe - c * forward) / len * step)
+        }
+    }
+    animate(mut g, t)
+}

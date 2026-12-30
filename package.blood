@@ -1,0 +1,9 @@
+/// The Last Objective of the Year: a 3D mystery room that teaches SMART objectives.
+/// Blood owns the story, the puzzles, the room's geometry and the camera. `web/` only draws.
+Package {
+    name: "smart_room"
+    version: "0.1.0"
+    entry: "smart_room.root"
+    caps: []
+    ffi: Ffi { symbols: ["sr_*"] }
+}
