@@ -1,14 +1,19 @@
 // Turns taps, keys and form choices into calls to Blood, and shows what Blood answers.
 const $ = id => document.getElementById(id);
-const NONE = 99, LETTERS = 'SMART', SAVE = 'smart-room-1', CLUES = [6, 13, 7, 8, 9, 10, 11], calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const NONE = 99, LETTERS = BOOK.training.word, CLUES = [6, 13, 7, 8, 9, 10, 11], calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 
 async function start(saved) {
-  if (phone.ask) { $('intro-text').textContent = 'The game closed unexpectedly on this phone. Try again opens a lighter version, and it helps to close other tabs first. If it keeps happening, the Log below shows where it stopped. The game also runs on a computer or a Meta Quest.'; $('enter').textContent = 'Try again'; $('enter').disabled = false; $('enter').onclick = () => phone.again(); const more = $('intro-text').nextElementSibling; if (more?.tagName === 'P') more.hidden = true;
+  const introRest = $('intro-text').nextElementSibling;
+  if (phone.ask) { $('intro-text').textContent = 'The game closed unexpectedly on this phone. Try again opens a lighter version, and it helps to close other tabs first. If it keeps happening, the Log below shows where it stopped. The game also runs on a computer or a Meta Quest.'; $('enter').textContent = 'Try again'; $('enter').disabled = false; $('enter').onclick = () => phone.again(); introRest.hidden = $('change').hidden = true;
     const text = $('log-text'); $('log-save').hidden = $('log-clear').hidden = true; $('intro-log').onclick = () => { text.value = log.text(); $('log').showModal(); }; $('log-close').onclick = () => $('log').close(); $('log-copy').onclick = () => navigator.clipboard.writeText(text.value).then(() => { $('log-said').textContent = 'Copied.'; }, () => { text.focus(); text.select(); $('log-said').textContent = 'The text is selected, so you can copy it yourself.'; }); return; }
+  // No 3D until the questions are answered, because the answers decide which room to build.
+  const story = makeStory(knownAnswers() || await askPlayer()), scene = story.c;
+  document.title = $('intro-title').textContent = scene.title; [$('intro-text').textContent, introRest.textContent] = scene.intro; $('enter').textContent = scene.enter;
+  $('intro-place').textContent = `Your scenario: ${scene.name}. ${scene.line}.`; $('change').onclick = $('end-change').onclick = askAgain;
   let room, view;
   try {
-    log('step 1: page loaded'); room = await openRoom(Uint8Array.from(atob(window.ROOM_WASM), c => c.charCodeAt(0)));
+    log('step 1: page loaded', { scenario: scene.id }); room = await openRoom(Uint8Array.from(atob(window.ROOM_WASM), c => c.charCodeAt(0)), story);
     log('step 2: game code ready'); const mesh = room.mesh(); log('step 3: room built', { numbers: mesh.verts.length });
     view = (SIMPLE ? makePlainRenderer : makeRenderer)($('scene'), mesh, room.PARTS);
   } catch (e) { console.error(e); log('ERROR starting the game', e); }
@@ -22,10 +27,12 @@ async function start(saved) {
   const paint = layers => { if (vr?.on) { waiting.push(...layers, -1); return; } for (const l of layers) view.setPicture(l, drawPicture(l, room)); view.finishPictures(); };
 
   let playing = false, panel = null, ended = false, fields = ['', '', '', '', ''], seen = new Set(), began = 0, spent = 0, oldTries = 0, oldHints = 0;
-  if (!saved || typeof saved.stage !== 'number') { try { saved = JSON.parse(localStorage.getItem(SAVE)); } catch { saved = null; } }
+  if (!saved || typeof saved.stage !== 'number') saved = kept(SAVE);
+  // Progress belongs to one scenario. Games saved before there were scenarios are the support desk.
+  if (saved && (saved.place || 'support') !== scene.id) saved = null;
   const minutes = () => spent + (began ? (Date.now() - began) / 60000 : 0);
-  const state = () => ({ stage: room.stage, fields, seen: [...seen], spent: minutes(), tries: oldTries + room.tries, hints: oldHints + room.hints });
-  const save = () => { try { localStorage.setItem(SAVE, JSON.stringify(state())); } catch {} window.claude?.hot?.snapshot(state); };
+  const state = () => ({ place: scene.id, stage: room.stage, fields, seen: [...seen], spent: minutes(), tries: oldTries + room.tries, hints: oldHints + room.hints });
+  const save = () => { keep(ANSWERS, story.answers); keep(SAVE, state()); window.claude?.hot?.snapshot(state); };
   const load = s => { if (!s) return; room.restore(Math.min(5, Math.max(0, s.stage | 0))); if (Array.isArray(s.fields)) fields = fields.map((_, i) => String(s.fields[i] ?? '')); if (Array.isArray(s.seen)) seen = new Set(s.seen.filter(n => CLUES.includes(n))); spent = +s.spent || 0; oldTries = s.tries | 0; oldHints = s.hints | 0; };
   const resumable = saved && (saved.stage > 0 || saved.fields?.some?.(Boolean));
   if (resumable) { $('enter').textContent = 'Carry on where you left off'; $('fresh').hidden = false; }
@@ -61,6 +68,7 @@ async function start(saved) {
     if (s > room.stage) { body.append(el('p', { textContent: room.locked(s) })); return; }
     if (s < room.stage) { body.append(...learned(s)); return; }
     body.append(el('p', { textContent: room.note(s) }));
+    if (story.plain(s)) body.append(el('div', { className: 'work' }, el('b', { textContent: `${LETTERS[s]} is for ${room.letter(s).toLowerCase()}` }), el('p', { textContent: story.plain(s) }), el('p', { textContent: `Start here: ${story.firstHint(s)}` })));
     const form = el('form'), n = room.groups(s), feedback = el('p', { className: 'feedback', role: 'status' });
     for (let i = 0; i < n; i++) {
       if (s === 1 && i === 2) continue;
@@ -97,8 +105,8 @@ async function start(saved) {
     el('p', { className: 'big' , textContent: `${LETTERS[s]} is for ${room.letter(s).toLowerCase()}` }),
     el('p', { textContent: room.lesson(s) }),
     el('blockquote', {}, el('b', { textContent: 'The objective now' }), el('p', { textContent: room.objective(s + 1) })),
-    el('div', { className: 'work' }, el('b', { textContent: `Page ${s + 1} of your gift` }), el('p', { textContent: room.page(s) }), el('p', { textContent: room.atWork(s) })),
-    el('div', { className: 'work fun' }, el('b', { textContent: 'True story' }), el('p', { textContent: room.story(s) })),
+    el('div', { className: 'work' }, el('b', { textContent: `Page ${s + 1} of your guide` }), el('p', { textContent: room.page(s) }), el('p', { textContent: room.atWork(s) })),
+    el('div', { className: 'work fun' }, el('b', { textContent: 'True story' }), el('p', { textContent: room.trueStory(s) })),
   ];
   const solved = s => {
     sound.play('solve'); if (s === 1) sound.play('creak'); if (s === 2) sound.play('slide'); if (s === 4) sound.play('strike');
@@ -121,7 +129,7 @@ async function start(saved) {
     heading('In the headset'); const leave = el('button', { type: 'button', className: 'quiet', textContent: 'Leave VR' }), tunes = el('button', { type: 'button', className: 'quiet', textContent: music.textContent }), on = el('button', { type: 'button', textContent: 'Look around' });
     const skin = el('button', { type: 'button', className: 'quiet', textContent: 'Glove colour' }); skin.onclick = () => { tone = (tone + 1) % HANDS.TONES.length; try { localStorage.setItem('smart-room-gloves', tone); } catch {} };
     leave.onclick = () => vr.leave(); on.onclick = closePanel; tunes.onclick = () => { music.click(); tunes.textContent = music.textContent; };
-    if (room.stage === 0 && !seen.size) body.append(el('p', { textContent: 'New Year\u2019s Eve, 4:40 pm. The party is upstairs, the smart lock has shut the door, and your gift to the team isn\u2019t finished.' }));
+    if (room.stage === 0 && !seen.size) body.append(el('p', { textContent: scene.short }));
     if ($('goal').textContent) body.append(el('p', { className: 'next', textContent: $('goal').textContent }));
     body.append(...['Point at a ring or dot and pull the trigger to look closer. The pulsing ring is your next puzzle.', 'Point at the floor and pull the trigger to go there. The left stick walks. The right stick turns.', 'A or X opens your notebook. B or Y shows this again.', 'Or put the controllers down: your own hands work too. Point and pinch.'].map(t => el('p', { textContent: t })), el('div', { className: 'row' }, on, tunes, skin, leave)); if (vr?.on) body.append(el('p', { className: 'small', textContent: vr.picture() }));
   };
@@ -129,18 +137,18 @@ async function start(saved) {
   const door = () => {
     heading('The door');
     if (room.stage < 5) { body.append(el('p', { textContent: room.locked(5) })); return; }
-    body.append(el('p', { textContent: 'The example is done. The smart lock wants one for your own job, so your team can see you took your own advice. Use a real one. \u201cSurvive January\u201d doesn\u2019t count.' }));
+    body.append(el('p', { textContent: story.doorText }));
     const form = el('form'), notes = []; let checked = false;
     const go = el('button', { type: 'submit', textContent: 'Check my objective' });
     fields.forEach((v, i) => {
-      const t = el('textarea', { id: `own-${i}`, rows: 2, maxLength: 300, value: v, placeholder: room.example(i) }), n = el('p', { className: 'advice', id: `note-${i}` });
+      const t = el('textarea', { id: `own-${i}`, rows: 2, maxLength: 300, value: v, placeholder: story.idea(i) }), n = el('p', { className: 'advice', id: `note-${i}` });
       t.setAttribute('aria-describedby', n.id);
       t.oninput = () => { fields[i] = t.value; if (checked) show(i); save(); };
       notes.push(n); form.append(el('label', { className: 'own', htmlFor: t.id }, el('b', { textContent: LETTERS[i] }), room.field(i)), t, n);
     });
     const show = i => { const { verdict, advice } = room.judge(i, fields[i]); notes[i].textContent = advice; notes[i].className = 'advice ' + (verdict === 6 ? 'good' : 'look'); return verdict; };
     const status = el('p', { className: 'feedback', role: 'status' });
-    const borrow = el('button', { type: 'button', className: 'quiet', textContent: 'Use the office example' });
+    const borrow = el('button', { type: 'button', className: 'quiet', textContent: 'Use the example from this room' });
     borrow.onclick = () => { fields = fields.map((_, i) => room.example(i)); save(); body.replaceChildren(); door(); };
     form.append(status, el('div', { className: 'row' }, go, borrow), el('p', { className: 'small', textContent: 'The door checks your wording, not whether the goal is a wise one. It\u2019s a door. Ask a colleague or your manager about that.' }));
     form.onsubmit = e => {
@@ -160,14 +168,15 @@ async function start(saved) {
       $('mine').replaceChildren(...fields.map((f, i) => el('div', {}, el('dt', { textContent: LETTERS[i] }), el('dd', { textContent: `${room.page(i)}\nMine: ${f.trim()}` }))));
       const m = Math.max(1, Math.round(spent)), h = oldHints + room.hints, n = oldTries + room.tries;
       $('score').textContent = `Time spent earning your party snacks: about ${m} minute${m > 1 ? 's' : ''}, ${n} tries at five locks and ${h || 'no'} hint${h === 1 ? '' : 's'}.`;
+      $('end-for').textContent = `A guide for ${story.team}`; $('end-next').textContent = scene.ending;
       $('end').hidden = false; $('end-title').focus();
     }, calm ? 200 : 2600);
   };
   $('copy').onclick = async () => {
-    const text = `How to Be SMART\nA gift for the team, finished on New Year\u2019s Eve\n\n${fields.map((f, i) => `${room.letter(i)}: ${room.page(i)}\nMy example: ${f.trim()}`).join('\n\n')}`;
+    const text = `How to Be SMART\nA guide for ${story.team}, finished ${scene.when}\n\n${fields.map((f, i) => `${room.letter(i)}: ${room.page(i)}\nMy example: ${f.trim()}`).join('\n\n')}`;
     try { await navigator.clipboard.writeText(text); $('copy').textContent = 'Copied'; } catch { const r = document.createRange(); r.selectNodeContents($('mine')); getSelection().removeAllRanges(); getSelection().addRange(r); $('copy').textContent = 'Selected. Press Ctrl+C'; }
   };
-  const restart = () => { room.reset(); fields = ['', '', '', '', '']; seen.clear(); spent = oldTries = oldHints = 0; began = Date.now(); ended = false; $('end').hidden = true; $('copy').textContent = 'Copy the gift'; document.body.classList.remove('leaving'); paint([0, 13]); refresh(); save(); };
+  const restart = () => { room.reset(); fields = ['', '', '', '', '']; seen.clear(); spent = oldTries = oldHints = 0; began = Date.now(); ended = false; $('end').hidden = true; $('copy').textContent = 'Copy the guide'; document.body.classList.remove('leaving'); paint([0, 13]); refresh(); save(); };
   $('again').onclick = restart;
 
   // ── Markers over things worth a look ──
@@ -279,3 +288,4 @@ async function start(saved) {
   window.ROOM_TEST = { room, view, get vr() { return vr; } };
 }
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? null);
+

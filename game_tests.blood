@@ -1,7 +1,7 @@
 namespace smart_room
 
 fn solve(mut g: Game, station: u32) -> u32 {
-    for i in 0..groups(station) { let _ = choose(mut g, station, i, answer(station, i)) }
+    for i in 0..groups(station) { let _ = choose(mut g, station, i, answer(g, station, i)) }
     submit(mut g, station)
 }
 
@@ -27,29 +27,36 @@ test "later puzzles stay locked and solved ones stay solved" {
     assert submit(mut g, 77) == LOCKED
 }
 
-test "each wrong choice is refused with its own reason" {
+test "each wrong choice is refused and named" {
     let g = new_game()
     for s in 0..STATIONS {
         for i in 0..groups(s) {
             for o in 0..options(s, i) {
-                assert option_label(s, i, o).len() > 0
-                if o != answer(s, i) {
-                    for k in 0..groups(s) { assert choose(mut g, s, k, answer(s, k)) }
+                if o != answer(g, s, i) {
+                    for k in 0..groups(s) { assert choose(mut g, s, k, answer(g, s, k)) }
                     assert choose(mut g, s, i, o)
                     assert submit(mut g, s) == WRONG
-                    assert feedback(g, s) != "Not quite."
-                    assert feedback(g, s).len() > 20
+                    assert first_wrong(g, s) == i
                 }
             }
-            assert answer(s, i) < options(s, i)
-            assert group_label(s, i).len() > 0
+            assert answer(g, s, i) < options(s, i)
         }
         assert solve(mut g, s) == SOLVED
     }
 }
 
-test "the safe code is the middle reading" {
-    assert typical_wait() == 18
+test "a scenario brings its own answers" {
+    let g = new_game()
+    assert set_answer(mut g, 0, 0, 2)
+    assert !set_answer(mut g, 0, 0, 3)
+    assert !set_answer(mut g, 2, 2, 0)
+    assert choose(mut g, 0, 0, 1) && choose(mut g, 0, 1, 2) && choose(mut g, 0, 2, 0)
+    assert submit(mut g, 0) == WRONG
+    assert choose(mut g, 0, 0, 2)
+    assert submit(mut g, 0) == SOLVED
+    assert take_hint(mut g, 1) == 1
+    assert take_hint(mut g, 1) == 2
+    assert take_hint(mut g, 1) == 2
 }
 
 test "a saved game comes back at the same stage" {
@@ -132,10 +139,6 @@ test "the coach notices weak wording" {
     assert judge(4, "End of June, checked monthly") == FIELD_GOOD
 }
 
-test "the room's own example passes the coach" {
-    for f in 0..5u32 { assert judge(f, field_example(f)) == FIELD_GOOD }
-}
-
 test "the coach accepts any language without failing" {
     assert judge(0, "Équipe réduira le délai de réponse") == FIELD_GOOD
     assert words("naïve, café!").len() == 2
@@ -145,7 +148,7 @@ test "the room fits the page's buffer" {
     // Nothing is written to an empty buffer, but the size needed still comes back.
     let v: Vec<f32> = []
     let r: Vec<u32> = Vec.filled(PARTS * 2, 0)
-    let n = build(mut v, mut r)
+    let n = build(mut v, mut r, 0)
     assert n < 3_000_000
     assert n % STRIDE == 0
     for i in 0..PARTS { assert r[i * 2 + 1] > 0 }
@@ -157,6 +160,7 @@ test "a headset can lean anywhere but a stick stays out of the furniture" {
     assert g.x == 3.4 && g.z == 0.0
     for _i in 0..400u32 { headset(mut g, g.x, g.z, 1.0, 1.0, 0.0, 0.05) }
     assert !blocked(g, g.x, g.z)
+    g.theme = 1
     for s in 0..13u32 {
         let v = spot_view(s)
         assert !blocked(g, v[0], v[2])

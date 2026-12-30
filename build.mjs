@@ -1,20 +1,28 @@
-// Compiles the Blood game to WebAssembly and packs everything into one page: node build.mjs
+// Compiles the Blood game to WebAssembly and packs each training into one page, plus the menu: node build.mjs
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { check } from './check.mjs';
 process.chdir(import.meta.dirname);
 const tools = join(homedir(), '.blood-tools'), kit = existsSync(tools) && readdirSync(tools, { withFileTypes: true }).find(d => d.isDirectory() && d.name.startsWith('wasi-sdk'));
 const env = { ...process.env };
 if (kit) { env.BLOOD_CC ??= join(tools, kit.name, 'bin', 'clang.exe'); env.BLOOD_WASM_LD ??= join(tools, kit.name, 'bin', 'wasm-ld.exe'); }
 const local = join(homedir(), '.blood', 'bin', 'blood.exe'), blood = existsSync(local) ? local : 'blood';
-for (const d of ['out', 'dist']) mkdirSync(d, { recursive: true });
+mkdirSync('out', { recursive: true });
 execFileSync(blood, ['build', 'smart_room.root', '--emit', 'cdylib', '--target', 'wasm32-unknown-unknown', '-o', 'out/room.wasm'], { env, stdio: 'inherit' });
-const read = f => readFileSync(join('web', f), 'utf8');
-const js = ['log.js', 'room.js', 'pictures.js', 'shaders.js', 'hands.js', 'render.js', 'plain.js', 'sound.js', 'board.js', 'vr.js', 'main.js'].map(read).join('\n');
-const page = read('index.html').replace('/*CSS*/', () => read('style.css')).replace('/*WASM*/', () => readFileSync('out/room.wasm').toString('base64')).replace('/*JS*/', () => js);
-writeFileSync('dist/index.html', page);
-console.log(`dist/index.html ${(page.length / 1024).toFixed(0)} KB`);
-// GitHub Pages serves this copy.
-mkdirSync('docs', { recursive: true });
-writeFileSync('docs/index.html', page); writeFileSync('docs/.nojekyll', '');
+const read = f => readFileSync(join('web', f), 'utf8'), wasm = readFileSync('out/room.wasm');
+const menu = JSON.parse(readFileSync('trainings/menu.json', 'utf8')), safe = s => String(s).replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[m]);
+// GitHub Pages serves docs/. The menu is its front page, and each training is a folder.
+const cards = [];
+for (const t of menu.trainings) {
+  const at = join('trainings', t.folder), content = ['lines.js', 'questions.js', ...readdirSync(join(at, 'cases')).filter(f => f.endsWith('.js')).map(f => join('cases', f))].map(f => readFileSync(join(at, f), 'utf8')).join('\n');
+  const cases = await check(read('story.js') + content, read('room.js'), wasm);
+  const js = [...['log.js', 'story.js'].map(read), content, ...['ask.js', 'room.js', 'pictures.js', 'shaders.js', 'hands.js', 'render.js', 'plain.js', 'sound.js', 'board.js', 'vr.js', 'main.js'].map(read)].join('\n');
+  const page = read('index.html').replace('/*CSS*/', () => read('style.css')).replace('/*WASM*/', () => wasm.toString('base64')).replace('/*JS*/', () => js);
+  mkdirSync(join('docs', t.folder), { recursive: true }); writeFileSync(join('docs', t.folder, 'index.html'), page);
+  console.log(`docs/${t.folder}/index.html ${(page.length / 1024).toFixed(0)} KB, ${cases.length} scenarios checked`);
+  const roles = [['exec', 'Executives'], ['ops', 'Operations'], ['service', 'Service teams']].map(([id, name]) => `<div><h3>${name}</h3><ul>${cases.filter(c => c.role === id).map(c => `<li><a href="${t.folder}/?case=${c.id}">${safe(c.name)}</a> ${safe(c.line)}</li>`).join('')}</ul></div>`).join('');
+  cards.push(`<article><h2>${safe(t.name)}</h2><p>${safe(t.about)}</p><ul class="facts">${t.facts.map(f => `<li>${safe(f)}</li>`).join('')}</ul><a class="play" href="${t.folder}/">Start this training</a><details><summary>Or go straight to a story</summary><div class="stories">${roles}</div></details></article>`);
+}
+writeFileSync('docs/index.html', read('menu.html').replaceAll('<!--TITLE-->', safe(menu.title)).replaceAll('<!--INTRO-->', safe(menu.intro)).replace('<!--CARDS-->', () => cards.join('\n'))); writeFileSync('docs/.nojekyll', '');

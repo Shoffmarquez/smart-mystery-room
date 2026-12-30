@@ -8,7 +8,15 @@ pub fn game_size() -> u32 { std.mem.size_of<Game>().to_u32() }
 pub fn api_new(mut g: Game) { g = new_game() }
 
 @export("sr_build")
-pub fn api_build(mut verts: [f32], mut ranges: [u32]) -> u32 { build(mut verts, mut ranges).to_u32() }
+pub fn api_build(mut verts: [f32], mut ranges: [u32], theme: u32) -> u32 { build(mut verts, mut ranges, theme).to_u32() }
+
+/// Loads a scenario's answer. 1 when the puzzle offers that option.
+@export("sr_key")
+pub fn api_key(mut g: Game, station: u32, group: u32, option: u32) -> u32 { if set_answer(mut g, station, group, option) { 1 } else { 0 } }
+
+/// Tells the rules which props stand in the room, so nobody walks through them.
+@export("sr_theme")
+pub fn api_theme(mut g: Game, theme: u32) { g.theme = theme }
 
 /// Advances the game, then writes the camera (16 matrix floats, 3 for the eye, 1 spare) and every part.
 @export("sr_frame")
@@ -109,8 +117,12 @@ pub fn api_groups(station: u32) -> u32 { groups(station) }
 @export("sr_options")
 pub fn api_options(station: u32, group: u32) -> u32 { options(station, group) }
 
-@export("sr_reading")
-pub fn api_reading(day: u32) -> u32 { if day < 5 { READINGS[day.to_u64()] } else { 0 } }
+/// The first wrong choice at a puzzle, or 99.
+@export("sr_wrong")
+pub fn api_wrong(mut g: Game, station: u32) -> u32 { first_wrong(g, station) }
+
+@export("sr_hint")
+pub fn api_hint(mut g: Game, station: u32) -> u32 { take_hint(mut g, station) }
 
 /// Writes the middle of a spot (x, y, z). Returns 0 while the spot is out of play.
 @export("sr_spot")
@@ -127,31 +139,6 @@ priv fn copy_out(s: str, mut out: [u8]) -> u32 {
     let n = std.num.min(s.len(), out.len())
     for i in 0..n { out[i] = s.byte(i) }
     n.to_u32()
-}
-
-/// Writes one piece of text as UTF-8 and returns its length in bytes.
-@export("sr_text")
-pub fn api_text(mut g: Game, kind: u32, a: u32, b: u32, c: u32, mut out: [u8]) -> u32 {
-    let s: str = match kind {
-        0 => spot_title(a)
-        1 => spot_text(a, g.stage)
-        2 => group_label(a, b)
-        3 => option_label(a, b, c)
-        4 => feedback(g, a)
-        5 => take_hint(mut g, a)
-        6 => lesson(a)
-        7 => at_work(a)
-        8 => letter_name(a)
-        9 => next_step(a)
-        10 => locked_text(a)
-        11 => objective(a)
-        12 => field_label(a)
-        13 => field_example(a)
-        14 => true_story(a)
-        15 => gift_page(a)
-        _ => ""
-    }
-    copy_out(s, mut out)
 }
 
 /// Judges one answer from the door: the verdict, with its advice written to `out`.

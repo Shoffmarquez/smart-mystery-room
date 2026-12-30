@@ -46,7 +46,7 @@ function makeBoard() {
         if (on && !dry) api.focusAt = [t0 + scroll, y + scroll]; return;
       }
       case 'BUTTON': return row([n], x, w);
-      case 'DIV': if (k.contains('row')) return row([...n.children].filter(b => !b.hidden && b.id !== 'copy'), x, w); if (k.contains('work')) return slip(x, w, k.contains('fun') ? '#ffe0e6' : T.deep, () => kids(n, x + 24, w - 48, 4)); if (n.firstElementChild?.tagName === 'DT') { const y0 = y; write(n.children[0].textContent, x, 60, 46, { font: SHOWY, color: T.letter, gap: 1 }); y = y0 + 6; write(n.children[1].textContent, x + 68, w - 68, 30); y = Math.max(y, y0 + 48); return; }
+      case 'DIV': if (k.contains('row')) return row([...n.children].filter(b => !b.hidden && b.id !== 'copy' && b.id !== 'end-change'), x, w); if (k.contains('work')) return slip(x, w, k.contains('fun') ? '#ffe0e6' : T.deep, () => kids(n, x + 24, w - 48, 4)); if (n.firstElementChild?.tagName === 'DT') { const y0 = y; write(n.children[0].textContent, x, 60, 46, { font: SHOWY, color: T.letter, gap: 1 }); y = y0 + 6; write(n.children[1].textContent, x + 68, w - 68, 30); y = Math.max(y, y0 + 48); return; }
       default: return n.children.length ? kids(n, x, w) : write(text, x, w, 30);
     }
   };

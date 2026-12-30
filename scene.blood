@@ -740,13 +740,268 @@ fn bookcase(mut p: Pen, mut out: [f32]) {
     }
 }
 
+// ── Props ───────────────────────────────────────────────────────────────────
+// Each kind of workplace leaves its own things along the west wall, under the corkboard.
+// They keep to x -3.95 to -3.45, z -2.1 to 0.05 and below y 1.0. The rules block that strip (see `blocked`).
+
+/// A low cupboard with doors, to stand things on. Its top is at 0.62.
+fn sideboard(mut p: Pen, mut out: [f32], r: f32, g: f32, b: f32) {
+    ink(mut p, r, g, b, WOOD)
+    block(mut p, mut out, -3.71, 0.31, -1.05, 0.44, 0.54, 1.9)
+    block(mut p, mut out, -3.70, 0.60, -1.05, 0.48, 0.04, 1.96)
+    for i in 0..4u32 {
+        let z = -1.755 + i.to_f32() * 0.47
+        ink(mut p, r * 1.2, g * 1.2, b * 1.2, WOOD)
+        block(mut p, mut out, -3.485, 0.32, z, 0.02, 0.44, 0.43)
+        ink(mut p, 0.78, 0.55, 0.24, BRASS)
+        block(mut p, mut out, -3.468, 0.36, z + (if i % 2 == 0 { 0.17f32 } else { -0.17f32 }), 0.016, 0.12, 0.016)
+    }
+}
+
+fn bottle(mut p: Pen, mut out: [f32], x: f32, y: f32, z: f32, s: f32) {
+    lathe(mut p, mut out, [x, y, z], [0.0, 0.0, 0.034 * s, 0.0, 0.037 * s, 0.008 * s, 0.037 * s, 0.16 * s, 0.028 * s, 0.195 * s, 0.013 * s, 0.22 * s, 0.013 * s, 0.28 * s, 0.0, 0.281 * s], 24)
+}
+
+/// A carton with tape along the top and a label.
+fn carton(mut p: Pen, mut out: [f32], x: f32, y: f32, z: f32, sx: f32, sy: f32, sz: f32) {
+    ink(mut p, 0.68, 0.44, 0.22, MATTE)
+    block(mut p, mut out, x, y + sy * 0.5, z, sx, sy, sz)
+    ink(mut p, 0.86, 0.70, 0.44, MATTE)
+    block(mut p, mut out, x, y + sy * 0.5 + 0.001, z, sx + 0.004, sy + 0.003, 0.05)
+    ink(mut p, 0.92, 0.90, 0.84, MATTE)
+    block(mut p, mut out, x + sx * 0.5, y + sy * 0.62, z + sz * 0.25, 0.004, sy * 0.3, sz * 0.3)
+}
+
+fn boardroom(mut p: Pen, mut out: [f32]) {
+    sideboard(mut p, mut out, 0.34, 0.16, 0.08)
+    // Globe on a brass stand.
+    ink(mut p, 0.78, 0.55, 0.24, BRASS)
+    lathe(mut p, mut out, [-3.7, 0.62, -1.7], [0.0, 0.0, 0.09, 0.0, 0.09, 0.012, 0.02, 0.03, 0.012, 0.08, 0.0, 0.085], 28)
+    ink(mut p, 0.12, 0.38, 0.62, CERAMIC)
+    ball(mut p, mut out, [-3.7, 0.83, -1.7], 0.13)
+    ink(mut p, 0.24, 0.52, 0.22, CERAMIC)
+    ball(mut p, mut out, [-3.665, 0.85, -1.665], 0.092)
+    ball(mut p, mut out, [-3.69, 0.79, -1.76], 0.082)
+    // Trophy.
+    ink(mut p, 0.05, 0.04, 0.04, CERAMIC)
+    block(mut p, mut out, -3.7, 0.65, -1.05, 0.14, 0.06, 0.14)
+    ink(mut p, 0.92, 0.64, 0.16, BRASS)
+    lathe(mut p, mut out, [-3.7, 0.68, -1.05], [0.0, 0.0, 0.05, 0.0, 0.045, 0.012, 0.014, 0.03, 0.014, 0.08, 0.04, 0.11, 0.075, 0.18, 0.082, 0.25, 0.075, 0.25, 0.05, 0.15, 0.0, 0.13], 32)
+    // Binders that nobody has opened.
+    for i in 0..6u32 {
+        let q = PARTY[(i % 4).to_u64()]
+        ink(mut p, q[0], q[1], q[2], CLOTHBOUND)
+        soft(mut p, mut out, [-3.72, 0.77, -0.62 + i.to_f32() * 0.075], [0.24, 0.30, 0.066], 0.008)
+    }
+}
+
+fn suitcase(mut p: Pen, mut out: [f32], z: f32, h: f32, w: f32) {
+    soft(mut p, mut out, [-3.7, 0.05 + h * 0.5, z], [0.24, h, w], 0.04)
+    ink(mut p, 0.78, 0.55, 0.24, BRASS)
+    for i in 0..2u32 {
+        let s: f32 = if i == 0 { -0.3 } else { 0.3 }
+        block(mut p, mut out, -3.7, 0.05 + h * 0.5, z + w * s, 0.247, h + 0.006, 0.022)
+        rod(mut p, mut out, 2, [-3.7, 0.035, z + w * s - 0.02], 0.034, 0.034, 0.04, 14)
+    }
+    ink(mut p, 0.05, 0.04, 0.04, LEATHER)
+    block(mut p, mut out, -3.7, 0.105 + h, z, 0.03, 0.02, 0.17)
+    block(mut p, mut out, -3.7, 0.075 + h, z - 0.075, 0.02, 0.06, 0.02)
+    block(mut p, mut out, -3.7, 0.075 + h, z + 0.075, 0.02, 0.06, 0.02)
+}
+
+fn hotel(mut p: Pen, mut out: [f32]) {
+    ink(mut p, 0.62, 0.12, 0.10, LEATHER)
+    suitcase(mut p, mut out, -1.78, 0.66, 0.44)
+    ink(mut p, 0.10, 0.34, 0.40, LEATHER)
+    suitcase(mut p, mut out, -1.24, 0.50, 0.52)
+    // Reception stand with a bell and room keys.
+    ink(mut p, 0.45, 0.20, 0.10, WOOD)
+    block(mut p, mut out, -3.71, 0.40, -0.42, 0.42, 0.74, 0.82)
+    ink(mut p, 0.88, 0.84, 0.76, CERAMIC)
+    block(mut p, mut out, -3.70, 0.79, -0.42, 0.48, 0.04, 0.90)
+    ink(mut p, 0.92, 0.64, 0.16, BRASS)
+    lathe(mut p, mut out, [-3.62, 0.81, -0.62], [0.0, 0.0, 0.072, 0.0, 0.075, 0.012, 0.066, 0.045, 0.04, 0.07, 0.012, 0.078, 0.01, 0.095, 0.0, 0.098], 32)
+    for i in 0..4u32 {
+        let z = -0.38 + i.to_f32() * 0.09
+        ink(mut p, 0.92, 0.64, 0.16, BRASS)
+        block(mut p, mut out, -3.62, 0.815, z, 0.10, 0.008, 0.012)
+        rod(mut p, mut out, 1, [-3.68, 0.811, z], 0.02, 0.02, 0.009, 14)
+        ink(mut p, 0.55, 0.07, 0.05, LEATHER)
+        block(mut p, mut out, -3.55, 0.815, z, 0.06, 0.012, 0.035)
+    }
+}
+
+fn shop(mut p: Pen, mut out: [f32]) {
+    // Shelving with a gap in it.
+    ink(mut p, 0.88, 0.86, 0.80, ENAMEL)
+    block(mut p, mut out, -3.93, 0.48, -1.03, 0.03, 0.96, 2.1)
+    for i in 0..3u32 { block(mut p, mut out, -3.71, 0.08 + i.to_f32() * 0.31, -1.03, 0.44, 0.03, 2.1) }
+    for i in 0..3u32 { block(mut p, mut out, -3.71, 0.48, -2.07 + i.to_f32() * 1.04, 0.44, 0.96, 0.03) }
+    for shelf in 0..3u32 {
+        for i in 0..14u32 {
+            // The empty stretch somebody should have refilled.
+            if shelf == 1 && i > 6 && i < 11 { continue }
+            let z = -1.96 + i.to_f32() * 0.142
+            if z > -1.10 && z < -0.96 { continue }
+            let q = PARTY[((i / 3 + shelf) % 4).to_u64()]
+            let y = 0.095 + shelf.to_f32() * 0.31
+            ink(mut p, q[0], q[1], q[2], CERAMIC)
+            if (i / 3 + shelf) % 2 == 0 { rod(mut p, mut out, 1, [-3.62, y, z], 0.05, 0.05, 0.16, 20) }
+            else { block(mut p, mut out, -3.63, y + 0.10, z, 0.10, 0.20, 0.115) }
+        }
+    }
+}
+
+fn warehouse(mut p: Pen, mut out: [f32]) {
+    ink(mut p, 0.66, 0.46, 0.24, WOOD)
+    for i in 0..3u32 { block(mut p, mut out, -3.70, 0.045, -2.0 + i.to_f32() * 0.72, 0.46, 0.07, 0.09) }
+    for i in 0..4u32 { block(mut p, mut out, -3.88 + i.to_f32() * 0.12, 0.09, -1.28, 0.09, 0.02, 1.55) }
+    carton(mut p, mut out, -3.70, 0.10, -1.72, 0.42, 0.40, 0.58)
+    carton(mut p, mut out, -3.70, 0.10, -1.08, 0.42, 0.34, 0.56)
+    carton(mut p, mut out, -3.72, 0.50, -1.70, 0.36, 0.30, 0.44)
+    carton(mut p, mut out, -3.72, 0.44, -1.10, 0.34, 0.24, 0.40)
+    // Hand truck against the wall.
+    ink(mut p, 0.75, 0.10, 0.06, ENAMEL)
+    for i in 0..2u32 { rod(mut p, mut out, 1, [-3.88, 0.10, -0.42 + i.to_f32() * 0.34], 0.018, 0.018, 0.86, 14) }
+    for i in 0..4u32 { block(mut p, mut out, -3.88, 0.28 + i.to_f32() * 0.21, -0.25, 0.02, 0.03, 0.34) }
+    block(mut p, mut out, -3.75, 0.055, -0.25, 0.28, 0.02, 0.38)
+    ink(mut p, 0.04, 0.04, 0.045, CERAMIC)
+    for i in 0..2u32 { rod(mut p, mut out, 2, [-3.86, 0.10, -0.53 + i.to_f32() * 0.50], 0.10, 0.10, 0.05, 24) }
+}
+
+/// A gear standing on its edge, facing the room.
+fn gear(mut p: Pen, mut out: [f32], y: f32, z: f32, r: f32, teeth: u32) {
+    rod(mut p, mut out, 0, [-3.90, y, z], r, r, 0.06, 40)
+    for i in 0..teeth {
+        let (s, c) = std.f32.sin_cos(i.to_f32() / teeth.to_f32() * std.f32.TAU)
+        rod(mut p, mut out, 0, [-3.895, y + s * r, z + c * r], r * 0.13, r * 0.11, 0.05, 10)
+    }
+    rod(mut p, mut out, 0, [-3.85, y, z], r * 0.32, r * 0.28, 0.05, 28)
+}
+
+fn hard_hat(mut p: Pen, mut out: [f32], x: f32, y: f32, z: f32) {
+    lathe(mut p, mut out, [x, y, z], [0.155, 0.0, 0.157, 0.008, 0.118, 0.016, 0.112, 0.06, 0.088, 0.105, 0.045, 0.132, 0.0, 0.14], 32)
+    soft(mut p, mut out, [x, y + 0.09, z], [0.19, 0.09, 0.03], 0.012)
+}
+
+fn factory(mut p: Pen, mut out: [f32]) {
+    // Red tool chest.
+    ink(mut p, 0.68, 0.07, 0.05, ENAMEL)
+    block(mut p, mut out, -3.71, 0.42, -1.62, 0.44, 0.76, 0.86)
+    for i in 0..4u32 {
+        ink(mut p, 0.82, 0.12, 0.08, ENAMEL)
+        block(mut p, mut out, -3.485, 0.16 + i.to_f32() * 0.175, -1.62, 0.02, 0.155, 0.80)
+        ink(mut p, 0.55, 0.53, 0.50, BRASS)
+        block(mut p, mut out, -3.468, 0.21 + i.to_f32() * 0.175, -1.62, 0.02, 0.018, 0.56)
+    }
+    ink(mut p, 0.95, 0.60, 0.05, CERAMIC)
+    hard_hat(mut p, mut out, -3.70, 0.80, -1.78)
+    // Spanners in a row, largest first.
+    ink(mut p, 0.55, 0.53, 0.50, BRASS)
+    for i in 0..4u32 {
+        let z = -1.52 + i.to_f32() * 0.075
+        let len = 0.26 - i.to_f32() * 0.04
+        block(mut p, mut out, -3.68, 0.807, z, len, 0.012, 0.018)
+        rod(mut p, mut out, 1, [-3.68 + len * 0.5, 0.80, z], 0.026, 0.026, 0.014, 14)
+    }
+    ink(mut p, 0.55, 0.53, 0.50, BRASS)
+    gear(mut p, mut out, 0.40, -0.76, 0.33, 14)
+    ink(mut p, 0.78, 0.55, 0.24, BRASS)
+    gear(mut p, mut out, 0.24, -0.20, 0.19, 10)
+}
+
+fn clinic(mut p: Pen, mut out: [f32]) {
+    ink(mut p, 0.90, 0.92, 0.90, ENAMEL)
+    block(mut p, mut out, -3.71, 0.40, -1.5, 0.44, 0.76, 1.0)
+    ink(mut p, 0.78, 0.86, 0.84, ENAMEL)
+    block(mut p, mut out, -3.485, 0.40, -1.745, 0.02, 0.68, 0.46)
+    block(mut p, mut out, -3.485, 0.40, -1.255, 0.02, 0.68, 0.46)
+    // A green cross, the pharmacy kind.
+    ink(mut p, 0.05, 0.48, 0.26, ENAMEL)
+    block(mut p, mut out, -3.472, 0.48, -1.745, 0.012, 0.21, 0.07)
+    block(mut p, mut out, -3.472, 0.48, -1.745, 0.013, 0.07, 0.21)
+    for i in 0..5u32 {
+        let q = PARTY[(i % 4).to_u64()]
+        ink(mut p, q[0], q[1], q[2], CERAMIC)
+        bottle(mut p, mut out, -3.72, 0.78, -1.86 + i.to_f32() * 0.13, 0.62)
+    }
+    ink(mut p, 0.92, 0.90, 0.84, MATTE)
+    block(mut p, mut out, -3.68, 0.80, -1.15, 0.22, 0.04, 0.16)
+    // Three waiting-room seats. Nobody has ever found them comfortable.
+    for i in 0..3u32 {
+        let z = -0.76 + i.to_f32() * 0.35
+        ink(mut p, 0.10, 0.42, 0.60, LEATHER)
+        soft(mut p, mut out, [-3.70, 0.42, z], [0.40, 0.06, 0.32], 0.025)
+        soft(mut p, mut out, [-3.89, 0.66, z], [0.05, 0.36, 0.32], 0.022)
+    }
+    ink(mut p, 0.55, 0.53, 0.50, BRASS)
+    block(mut p, mut out, -3.72, 0.36, -0.41, 0.06, 0.04, 1.02)
+    for i in 0..2u32 { rod(mut p, mut out, 1, [-3.72, 0.0, -0.78 + i.to_f32() * 0.74], 0.03, 0.022, 0.36, 16) }
+}
+
+fn building(mut p: Pen, mut out: [f32]) {
+    // Bricks, stacked across each other.
+    for row in 0..5u32 {
+        for i in 0..4u32 {
+            let k = 0.85 + scatter(row * 4 + i) * 0.3
+            ink(mut p, 0.60 * k, 0.20 * k, 0.11 * k, MATTE)
+            block(mut p, mut out, -3.71, 0.055 + row.to_f32() * 0.10, -1.98 + i.to_f32() * 0.23 + (row % 2).to_f32() * 0.03, 0.40, 0.092, 0.215)
+        }
+    }
+    ink(mut p, 0.95, 0.60, 0.05, CERAMIC)
+    hard_hat(mut p, mut out, -3.70, 0.505, -1.78)
+    ink(mut p, 0.90, 0.90, 0.88, CERAMIC)
+    hard_hat(mut p, mut out, -3.72, 0.505, -1.42)
+    for i in 0..3u32 {
+        let z = -0.92 + i.to_f32() * 0.40
+        ink(mut p, 0.90, 0.26, 0.04, ENAMEL)
+        block(mut p, mut out, -3.70, 0.015, z, 0.34, 0.03, 0.34)
+        lathe(mut p, mut out, [-3.70, 0.03, z], [0.125, 0.0, 0.087, 0.20, 0.050, 0.40, 0.027, 0.53, 0.0, 0.535], 32)
+        ink(mut p, 0.94, 0.94, 0.92, ENAMEL)
+        lathe(mut p, mut out, [-3.70, 0.03, z], [0.094, 0.18, 0.074, 0.29], 32)
+    }
+}
+
+fn restaurant(mut p: Pen, mut out: [f32]) {
+    sideboard(mut p, mut out, 0.42, 0.20, 0.09)
+    // Dishes under covers, plates and bottles, ready to go.
+    for i in 0..2u32 {
+        let z = -1.72 + i.to_f32() * 0.42
+        ink(mut p, 0.92, 0.90, 0.86, CERAMIC)
+        lathe(mut p, mut out, [-3.70, 0.62, z], [0.0, 0.004, 0.12, 0.004, 0.18, 0.018, 0.183, 0.022, 0.12, 0.012, 0.0, 0.012], 40)
+        ink(mut p, 0.72, 0.71, 0.68, BRASS)
+        lathe(mut p, mut out, [-3.70, 0.635, z], [0.15, 0.0, 0.152, 0.01, 0.14, 0.06, 0.105, 0.11, 0.05, 0.14, 0.012, 0.146, 0.012, 0.16, 0.02, 0.17, 0.012, 0.185, 0.0, 0.188], 40)
+    }
+    ink(mut p, 0.94, 0.92, 0.88, CERAMIC)
+    for i in 0..7u32 { lathe(mut p, mut out, [-3.70, 0.62 + i.to_f32() * 0.013, -0.86], [0.0, 0.0, 0.08, 0.0, 0.13, 0.016, 0.132, 0.02, 0.08, 0.008, 0.0, 0.008], 36) }
+    for i in 0..3u32 {
+        if i == 1 { ink(mut p, 0.45, 0.05, 0.06, CERAMIC) } else { ink(mut p, 0.05, 0.22, 0.10, CERAMIC) }
+        bottle(mut p, mut out, -3.74, 0.62, -0.58 + i.to_f32() * 0.12, 1.05)
+    }
+}
+
+fn props(mut p: Pen, mut out: [f32], theme: u32) {
+    match theme {
+        1 => boardroom(mut p, mut out)
+        2 => hotel(mut p, mut out)
+        3 => shop(mut p, mut out)
+        4 => warehouse(mut p, mut out)
+        5 => factory(mut p, mut out)
+        6 => clinic(mut p, mut out)
+        7 => building(mut p, mut out)
+        8 => restaurant(mut p, mut out)
+        _ => {}
+    }
+}
+
 /// Draws part `i` around its own origin.
-fn part(mut p: Pen, mut out: [f32], i: u64) {
+fn part(mut p: Pen, mut out: [f32], i: u64, theme: u32) {
     origin(mut p, 0.0, 0.0, 0.0, 0.0)
     if i == 0 {
         shell(mut p, mut out)
         furniture(mut p, mut out)
         wall_pieces(mut p, mut out)
+        props(mut p, mut out, theme)
     } else if i == 1 {
         // Door leaf, hinged on its left edge.
         ink(mut p, 0.34, 0.15, 0.07, WOOD)
@@ -850,11 +1105,11 @@ fn part(mut p: Pen, mut out: [f32], i: u64) {
 
 /// Fills `out` with every part's vertices and `ranges` with each part's first vertex and count.
 /// Returns the number of floats needed, so a caller can tell if `out` was too small.
-pub fn build(mut out: [f32], mut ranges: [u32]) -> u64 {
+pub fn build(mut out: [f32], mut ranges: [u32], theme: u32) -> u64 {
     let p = Pen { at: 0, r: 1.0, g: 1.0, b: 1.0, m: 0.0, ox: 0.0, oy: 0.0, oz: 0.0, c: 1.0, s: 0.0 }
     for i in 0..PARTS {
         let first = p.at / STRIDE
-        part(mut p, mut out, i)
+        part(mut p, mut out, i, theme)
         if i * 2 + 1 < ranges.len() {
             ranges[i * 2] = first.to_u32()
             ranges[i * 2 + 1] = (p.at / STRIDE - first).to_u32()

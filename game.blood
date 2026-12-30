@@ -22,6 +22,9 @@ pub struct Game {
     pub sel: [u32; 15]
     pub tries: [u32; 6]
     pub hints: [u32; 6]
+    // The scenario: its right answers, and which set of props stands in the room.
+    pub key: [u32; 15]
+    pub theme: u32
     // Eased values that drive the moving parts.
     pub lamp: [f32; 5]
     pub dial: [f32; 3]
@@ -55,6 +58,7 @@ pub fn new_game() -> Game {
         focus: NONE, stage: 0, escaped: 0
         sel: [NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE]
         tries: [0, 0, 0, 0, 0, 0], hints: [0, 0, 0, 0, 0, 0]
+        key: FIRST_KEY, theme: 0
         lamp: [0.0, 0.0, 0.0, 0.0, 0.0], dial: [1.5, 1.5, 1.5]
         screen: 0.0, safe: 0.0, tilt: -0.26, weight: [0.0, 0.0, 0.0], book: 0.0
         minutes: 40.0, tick: 0.0, panel: 0.0, door: 0.0
@@ -66,6 +70,19 @@ pub fn new_game() -> Game {
 
 pub fn slot(station: u32, group: u32) -> u64 { (station * 3 + group).to_u64() }
 
+/// The right option for one choice, or `NONE`.
+pub fn answer(g: Game, station: u32, group: u32) -> u32 {
+    if group >= groups(station) { return NONE }
+    g.key[slot(station, group)]
+}
+
+/// Sets a right answer. Refuses one the puzzle does not offer.
+pub fn set_answer(mut g: Game, station: u32, group: u32, option: u32) -> bool {
+    if option >= options(station, group) { return false }
+    g.key[slot(station, group)] = option
+    true
+}
+
 pub fn choose(mut g: Game, station: u32, group: u32, option: u32) -> bool {
     if station != g.stage || option >= options(station, group) { return false }
     g.sel[slot(station, group)] = option
@@ -75,7 +92,7 @@ pub fn choose(mut g: Game, station: u32, group: u32, option: u32) -> bool {
 /// The first wrong choice at a station, or `NONE`.
 pub fn first_wrong(g: Game, station: u32) -> u32 {
     for i in 0..groups(station) {
-        if g.sel[slot(station, i)] != answer(station, i) { return i }
+        if g.sel[slot(station, i)] != answer(g, station, i) { return i }
     }
     NONE
 }
@@ -91,24 +108,18 @@ pub fn submit(mut g: Game, station: u32) -> u32 {
     SOLVED
 }
 
-pub fn feedback(g: Game, station: u32) -> str {
-    let i = first_wrong(g, station)
-    if i == NONE { return "" }
-    why_not(station, i, g.sel[slot(station, i)])
-}
-
-/// Counts and returns the next hint. The second hint repeats once both are used.
-pub fn take_hint(mut g: Game, station: u32) -> str {
+/// Counts a hint and says which to show, 1 or 2. The second repeats once both are used.
+pub fn take_hint(mut g: Game, station: u32) -> u32 {
     let s: u32 = if station > 5 { 5 } else { station }
     if g.hints[s.to_u64()] < 2 { g.hints[s.to_u64()] += 1 }
-    hint(s, g.hints[s.to_u64()])
+    g.hints[s.to_u64()]
 }
 
 /// Puts a saved game back at `stage` with earlier puzzles answered.
 pub fn restore(mut g: Game, stage: u32) {
     let upto: u32 = if stage > STATIONS { STATIONS } else { stage }
     for s in 0..upto {
-        for i in 0..groups(s) { g.sel[slot(s, i)] = answer(s, i) }
+        for i in 0..groups(s) { g.sel[slot(s, i)] = answer(g, s, i) }
     }
     g.stage = upto
     for _i in 0..200u32 { animate(mut g, 0.05) }
@@ -205,6 +216,7 @@ pub fn blocked(g: Game, x: f32, z: f32) -> bool {
     for i in 0..8u64 {
         if hits(x, z, SOLIDS[i * 4], SOLIDS[i * 4 + 1], SOLIDS[i * 4 + 2], SOLIDS[i * 4 + 3]) { return true }
     }
+    if g.theme > 0 && hits(x, z, -4.0, -2.15, -3.42, 0.1) { return true }
     let bx: f32 = -1.8 + g.book * 2.05
     hits(x, z, bx - 1.0, 2.82, bx + 1.0, 3.2)
 }
